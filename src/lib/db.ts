@@ -46,6 +46,15 @@ function ensureSchema(): Promise<void> {
         updated_at timestamptz NOT NULL DEFAULT now(),
         PRIMARY KEY (symbol, tf)
       )`);
+      await db.query(`CREATE TABLE IF NOT EXISTS live (
+        symbol     text PRIMARY KEY,
+        bid        double precision,
+        ask        double precision,
+        broker_time bigint,
+        bars       jsonb NOT NULL,
+        updated_at timestamptz NOT NULL DEFAULT now()
+      )`);
+      await db.query(`ALTER TABLE live ADD COLUMN IF NOT EXISTS broker_time bigint`);
       await db.query(`CREATE TABLE IF NOT EXISTS kv (
         key        text PRIMARY KEY,
         value      jsonb NOT NULL,

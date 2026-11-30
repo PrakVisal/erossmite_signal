@@ -6,7 +6,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <Header />
       <main className="page">{children}</main>
       <footer className="foot">
-        Rule-based signals for decision support, not financial advice. Test on a demo account first.
+        Rule-based signals for decision support, not financial advice. Trading with risk management.
       </footer>
     </>
   );

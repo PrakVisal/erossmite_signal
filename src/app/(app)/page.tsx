@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import SignalCard, { MODE_LABEL } from "@/components/SignalCard";
 import SignalChart from "@/components/SignalChart";
 import StatsBar from "@/components/StatsBar";
+import { useLive } from "@/hooks/useLive";
 import { usePoll } from "@/hooks/usePoll";
 import { ageLabel, fmtPrice } from "@/lib/format";
-import type { Candle, Mode, Signal, Stats } from "@/lib/types";
+import type { Candle, LiveQuote, Mode, Signal, Stats } from "@/lib/types";
 
 type Filter = "all" | Mode;
 const FILTERS: { id: Filter; label: string }[] = [
@@ -15,6 +16,7 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "scalping", label: "Scalping" },
 ];
 const CHART_TFS = ["M1", "M5", "M15", "H1"];
+const LIVE_STALE_SEC = 10; // older than this = the bot stopped pushing live prices
 
 function beep() {
   try {
@@ -42,6 +44,7 @@ export default function Dashboard() {
   const [selId, setSelId] = useState<string | null>(null);
   const [tfPick, setTfPick] = useState<string | null>(null);
   const [sound, setSound] = useState(false);
+  const live = useLive();
 
   useEffect(() => {
     try {
@@ -106,6 +109,11 @@ export default function Dashboard() {
   const risk = selected ? Math.abs(selected.entry - selected.sl) : 0;
   const reward = selected ? Math.abs(selected.tp - selected.entry) : 0;
   const age = candles.data?.age_sec ?? null;
+  // the stream sends every second, so age_sec grows as soon as the bot stops pushing
+  const liveFresh = live !== null && live.age_sec < LIVE_STALE_SEC;
+  const quote: LiveQuote | null = liveFresh
+    ? { bar: live.bars[tf] ?? null, time: live.time }
+    : null;
 
   return (
     <>
@@ -147,7 +155,9 @@ export default function Dashboard() {
             <div>
               <h2>XAUUSD · {tf}</h2>
               <p className="muted small">
-                {age === null
+                {liveFresh
+                  ? "Live · broker server time"
+                  : age === null
                   ? candles.data
                     ? "No candles yet. Start the Python bot."
                     : "Loading…"
@@ -171,6 +181,7 @@ export default function Dashboard() {
             candles={candles.data?.candles ?? []}
             signal={selected}
             tf={tf}
+            live={quote}
           />
 
           {selected && (

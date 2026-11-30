@@ -196,7 +196,7 @@ export default function SettingsPage() {
           <Field label="Session start (UTC hour)" hint={`${localHour(s.session_start_utc)} your time`}>
             <NumInput value={s.session_start_utc} min={0} max={23} onChange={(v) => setS({ ...s, session_start_utc: v })} />
           </Field>
-          <Field label="Session end (UTC hour)" hint={`${localHour(s.session_end_utc)} your time`}>
+          <Field label="Session end (UTC hour)" hint={`${localHour(s.session_end_utc)} your time${s.session_end_utc <= s.session_start_utc ? " (next day)" : ""}`}>
             <NumInput value={s.session_end_utc} min={1} max={24} onChange={(v) => setS({ ...s, session_end_utc: v })} />
           </Field>
         </div>

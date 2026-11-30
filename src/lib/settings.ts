@@ -25,7 +25,7 @@ export interface Settings {
 
 export const DEFAULTS: Settings = {
   telegram_enabled: true,
-  session_start_utc: 7,
+  session_start_utc: 23, // 23 -> 21 UTC = 06:00 -> 04:00 Cambodia (UTC+7), runs overnight
   session_end_utc: 21,
   swing: {
     enabled: true, entry_tf: "M15", trend_tf: "H1",
@@ -73,7 +73,8 @@ export function sanitize(input: unknown): Settings {
   const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   let start = Math.round(num(o.session_start_utc, DEFAULTS.session_start_utc, 0, 23));
   let end = Math.round(num(o.session_end_utc, DEFAULTS.session_end_utc, 1, 24));
-  if (end <= start) {
+  // start > end is allowed: an overnight session (e.g. 23 -> 21). Equal hours would mean an empty session.
+  if (end === start) {
     start = DEFAULTS.session_start_utc;
     end = DEFAULTS.session_end_utc;
   }

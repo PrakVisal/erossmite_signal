@@ -24,6 +24,22 @@ export interface Signal {
 /** [time, open, high, low, close]  (time = broker-server epoch seconds) */
 export type Candle = [number, number, number, number, number];
 
+/** Live price pushed by the bot about every second. `bars` = forming candle per timeframe. */
+export interface LiveTick {
+  bid: number | null;
+  ask: number | null;
+  time: number | null; // broker server time of the last tick, epoch seconds
+  bars: Record<string, Candle>;
+  ts: number; // server time of the update, epoch ms
+  age_sec: number;
+}
+
+/** What the chart needs from the live feed for the timeframe it shows. */
+export interface LiveQuote {
+  bar: Candle | null;
+  time: number | null; // broker server time, for the candle countdown
+}
+
 export interface Stats {
   open: number;
   wins: number;

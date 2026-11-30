@@ -1,6 +1,6 @@
 import { q } from "./db";
 import { DEFAULTS, sanitize, type Settings } from "./settings";
-import type { Candle, Heartbeat, Mode, Signal, SignalStatus, Stats } from "./types";
+import type { Candle, Heartbeat, LiveTick, Mode, Signal, SignalStatus, Stats } from "./types";
 
 const SYMBOL = "XAUUSD";
 
@@ -36,6 +36,29 @@ export async function getHeartbeat(): Promise<{ heartbeat: Heartbeat | null; age
     `SELECT value, EXTRACT(EPOCH FROM (now() - updated_at))::float8 AS age FROM kv WHERE key = 'heartbeat'`,
   );
   return rows.length ? { heartbeat: rows[0].value, age_sec: rows[0].age } : { heartbeat: null, age_sec: null };
+}
+
+// -------------------------------------------------------------------- live
+/** Latest bid/ask + forming candle per timeframe, pushed by the bot about every second. */
+export async function saveLive(
+  bid: number | null, ask: number | null, time: number | null, bars: Record<string, Candle>, symbol = SYMBOL,
+): Promise<void> {
+  await q(
+    `INSERT INTO live (symbol, bid, ask, broker_time, bars, updated_at) VALUES ($1, $2, $3, $4, $5::jsonb, now())
+     ON CONFLICT (symbol) DO UPDATE SET bid = EXCLUDED.bid, ask = EXCLUDED.ask, broker_time = EXCLUDED.broker_time,
+       bars = EXCLUDED.bars, updated_at = now()`,
+    [symbol, bid, ask, time, JSON.stringify(bars)],
+  );
+}
+
+export async function getLive(symbol = SYMBOL): Promise<LiveTick | null> {
+  const rows = await q<LiveTick>(
+    `SELECT bid, ask, broker_time::float8 AS time, bars, (EXTRACT(EPOCH FROM updated_at) * 1000)::float8 AS ts,
+            EXTRACT(EPOCH FROM (now() - updated_at))::float8 AS age_sec
+     FROM live WHERE symbol = $1`,
+    [symbol],
+  );
+  return rows[0] ?? null;
 }
 
 // ----------------------------------------------------------------- signals
