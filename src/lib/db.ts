@@ -39,6 +39,10 @@ function ensureSchema(): Promise<void> {
         closed_at   timestamptz
       )`);
       await db.query(`CREATE INDEX IF NOT EXISTS signals_created_idx ON signals (created_at DESC)`);
+      // zone filter (OB / FVG) the signal passed; null for older rows and when the filter is off
+      await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS zone_type text`);
+      await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS zone_low double precision`);
+      await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS zone_high double precision`);
       await db.query(`CREATE TABLE IF NOT EXISTS candles (
         symbol     text NOT NULL,
         tf         text NOT NULL,

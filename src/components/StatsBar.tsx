@@ -15,25 +15,21 @@ export default function StatsBar({ stats }: { stats: Stats | null }) {
   if (!stats) {
     return (
       <div className="stats">
-        {[0, 1, 2, 3, 4].map((i) => <div key={i} className="tile skeleton" />)}
+        {[0, 1, 2, 3].map((i) => <div key={i} className="tile skeleton" />)}
       </div>
     );
   }
+  // No win-rate tile on purpose: avg R per trade is what matters, and these results are unproven.
   const closed = stats.wins + stats.losses;
   return (
     <div className="stats">
-      <Tile
-        k="Win rate"
-        v={stats.win_rate === null ? "–" : `${(stats.win_rate * 100).toFixed(0)}%`}
-        s={`${stats.wins} TP · ${stats.losses} SL`}
-      />
+      <Tile k="Avg per trade" v={stats.avg_r === null ? "–" : fmtR(stats.avg_r)} s="before spread · unproven" />
       <Tile
         k="Total result"
         v={closed ? fmtR(stats.total_r) : "–"}
         tone={stats.total_r > 0 ? "pos" : stats.total_r < 0 ? "neg" : undefined}
         s={`${closed} closed`}
       />
-      <Tile k="Avg per trade" v={stats.avg_r === null ? "–" : fmtR(stats.avg_r)} s="expectancy" />
       <Tile k="Open now" v={String(stats.open)} s={stats.expired ? `${stats.expired} expired` : "tracking"} />
       <Tile k="Last 24h" v={String(stats.last_24h)} s="signals" />
     </div>

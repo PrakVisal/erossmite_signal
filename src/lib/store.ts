@@ -1,12 +1,12 @@
 import { q } from "./db";
 import { DEFAULTS, sanitize, type Settings } from "./settings";
-import type { Candle, Heartbeat, LiveTick, Mode, Signal, SignalStatus, Stats } from "./types";
+import type { Candle, ChartZones, Heartbeat, LiveTick, Mode, Signal, SignalStatus, Stats, ZoneType } from "./types";
 
 const SYMBOL = "XAUUSD";
 
 /** bigint/numeric columns are cast so the driver returns JS numbers. */
 const SIGNAL_COLS = `id, mode, symbol, side, entry, sl, tp, rr, entry_tf, trend_tf, rsi, atr,
-  bar_time::float8 AS bar_time, status, r_result, created_at, closed_at`;
+  bar_time::float8 AS bar_time, zone_type, zone_low, zone_high, status, r_result, created_at, closed_at`;
 
 // ---------------------------------------------------------------- settings
 export async function getSettings(): Promise<Settings> {
@@ -105,12 +105,15 @@ export async function getStats(mode?: Mode): Promise<Stats> {
 export async function insertSignal(s: {
   id: string; mode: Mode; symbol: string; side: "BUY" | "SELL"; entry: number; sl: number; tp: number; rr: number;
   entry_tf: string; trend_tf: string; rsi: number | null; atr: number | null; bar_time: number;
+  zone_type: ZoneType | null; zone_low: number | null; zone_high: number | null;
 }): Promise<boolean> {
   const rows = await q(
-    `INSERT INTO signals (id, mode, symbol, side, entry, sl, tp, rr, entry_tf, trend_tf, rsi, atr, bar_time)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+    `INSERT INTO signals (id, mode, symbol, side, entry, sl, tp, rr, entry_tf, trend_tf, rsi, atr, bar_time,
+                          zone_type, zone_low, zone_high)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
      ON CONFLICT (id) DO NOTHING RETURNING id`,
-    [s.id, s.mode, s.symbol, s.side, s.entry, s.sl, s.tp, s.rr, s.entry_tf, s.trend_tf, s.rsi, s.atr, s.bar_time],
+    [s.id, s.mode, s.symbol, s.side, s.entry, s.sl, s.tp, s.rr, s.entry_tf, s.trend_tf, s.rsi, s.atr, s.bar_time,
+     s.zone_type, s.zone_low, s.zone_high],
   );
   return rows.length > 0;
 }
@@ -122,6 +125,23 @@ export async function closeSignal(id: string, status: "tp" | "sl" | "expired", r
     [id, status, r],
   );
   return rows.length > 0;
+}
+
+// ------------------------------------------------------------ chart zones
+export async function saveZones(z: ChartZones): Promise<void> {
+  await q(
+    `INSERT INTO kv (key, value, updated_at) VALUES ('zones', $1::jsonb, now())
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+    [JSON.stringify(z)],
+  );
+}
+
+/** Zones older than 15 min are dropped (bot stopped / session closed), so the chart never shows stale zones. */
+export async function getZones(): Promise<ChartZones | null> {
+  const rows = await q<{ value: ChartZones }>(
+    `SELECT value FROM kv WHERE key = 'zones' AND updated_at > now() - interval '15 minutes'`,
+  );
+  return rows.length ? rows[0].value : null;
 }
 
 // ----------------------------------------------------------------- candles

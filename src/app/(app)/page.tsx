@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import SignalCard, { MODE_LABEL } from "@/components/SignalCard";
 import SignalChart from "@/components/SignalChart";
 import StatsBar from "@/components/StatsBar";
+import Toggle from "@/components/Toggle";
 import { useLive } from "@/hooks/useLive";
 import { usePoll } from "@/hooks/usePoll";
 import { ageLabel, fmtPrice } from "@/lib/format";
-import type { Candle, LiveQuote, Mode, Signal, Stats } from "@/lib/types";
+import type { Candle, ChartZones, LiveQuote, Mode, Signal, Stats } from "@/lib/types";
 
 type Filter = "all" | Mode;
 const FILTERS: { id: Filter; label: string }[] = [
@@ -16,6 +17,7 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "scalping", label: "Scalping" },
 ];
 const CHART_TFS = ["M1", "M5", "M15", "H1"];
+const NONE = "__none__"; // selection closed by the user
 const LIVE_STALE_SEC = 10; // older than this = the bot stopped pushing live prices
 
 function beep() {
@@ -41,18 +43,30 @@ function beep() {
 
 export default function Dashboard() {
   const [filter, setFilter] = useState<Filter>("all");
+  // null = auto (newest signal), NONE = closed by the user (no lines on the chart), else a signal id
   const [selId, setSelId] = useState<string | null>(null);
   const [tfPick, setTfPick] = useState<string | null>(null);
   const [sound, setSound] = useState(false);
+  const [showZones, setShowZones] = useState(true);
   const live = useLive();
 
   useEffect(() => {
     try {
       setSound(localStorage.getItem("xs_sound") === "1");
+      setShowZones(localStorage.getItem("xs_zones") !== "0");
     } catch {
       /* storage unavailable */
     }
   }, []);
+
+  function toggleZones(next: boolean) {
+    setShowZones(next);
+    try {
+      localStorage.setItem("xs_zones", next ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  }
 
   const modeQ = filter === "all" ? "" : `&mode=${filter}`;
   const signals = usePoll<{ signals: Signal[] }>(
@@ -65,12 +79,15 @@ export default function Dashboard() {
   );
 
   const list = signals.data?.signals ?? [];
-  const selected = list.find((s) => s.id === selId) ?? list[0] ?? null;
+  const selected = selId === NONE ? null : list.find((s) => s.id === selId) ?? list[0] ?? null;
   const tf = tfPick ?? selected?.entry_tf ?? "M5";
-  const candles = usePoll<{ candles: Candle[]; age_sec: number | null }>(
+  const candles = usePoll<{ candles: Candle[]; age_sec: number | null; zones: ChartZones | null }>(
     `/api/candles?tf=${tf}`,
     10000,
   );
+  // active OB / FVG zones of the mode in view (selected signal, else the mode tab, else swing)
+  const zoneMode: Mode = selected?.mode ?? (filter === "all" ? "swing" : filter);
+  const chartZones = showZones ? candles.data?.zones?.[zoneMode] ?? [] : [];
 
   // sound alert when a new signal shows up
   const seen = useRef<{ filter: Filter | null; id: string | null }>({
@@ -102,8 +119,15 @@ export default function Dashboard() {
   }
 
   function pickSignal(id: string) {
+    if (id === selected?.id) return closeSignal(); // click the open card again = close it
     setSelId(id);
     setTfPick(null); // follow the signal's own timeframe
+  }
+
+  /** Hide the selected signal's Entry / SL / TP lines and details; the chart stays on its timeframe. */
+  function closeSignal() {
+    setTfPick(tf);
+    setSelId(NONE);
   }
 
   const risk = selected ? Math.abs(selected.entry - selected.sl) : 0;
@@ -182,7 +206,24 @@ export default function Dashboard() {
             signal={selected}
             tf={tf}
             live={quote}
+            zones={chartZones}
           />
+
+          {/* chart overlays: kept apart from the timeframe chips on purpose */}
+          <div className="chart-legend">
+            <label className="legend-switch">
+              <Toggle on={showZones} onChange={toggleZones} label="Show Order Block / FVG zones" />
+              <span>OB / FVG zones</span>
+            </label>
+            {showZones && (
+              <span className="muted small">
+                {candles.data?.zones
+                  ? `${chartZones.length} active · ${MODE_LABEL[zoneMode]} rules`
+                  : "waiting for the bot"}
+                <i className="swatch bull" /> bullish <i className="swatch bear" /> bearish · display only
+              </span>
+            )}
+          </div>
 
           {selected && (
             <div className="detail">
@@ -196,6 +237,10 @@ export default function Dashboard() {
                 <span className="muted small">
                   {selected.entry_tf} entry · {selected.trend_tf} trend
                 </span>
+                <button className="btn ghost sm detail-close" onClick={closeSignal}
+                  aria-label="Close signal: hide Entry, SL and TP on the chart">
+                  ✕ Close
+                </button>
               </div>
               <div className="detail-grid mono">
                 <div>

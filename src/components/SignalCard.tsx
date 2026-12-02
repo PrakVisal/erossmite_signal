@@ -26,6 +26,11 @@ export default function SignalCard({
         <div><label>SL</label><b className="neg">{fmtPrice(s.sl)}</b></div>
         <div><label>TP</label><b className="pos">{fmtPrice(s.tp)}</b></div>
       </div>
+      {s.zone_type && s.zone_low !== null && s.zone_high !== null && (
+        <div className="sig-zone mono">
+          Zone: {s.side === "BUY" ? "bullish" : "bearish"} {s.zone_type} {fmtPrice(s.zone_low)} to {fmtPrice(s.zone_high)}
+        </div>
+      )}
       <div className="sig-foot">
         <span>{timeAgo(s.created_at)}</span>
         <span>R:R 1:{s.rr}</span>

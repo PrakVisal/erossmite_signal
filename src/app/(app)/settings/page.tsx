@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Toggle from "@/components/Toggle";
 import { DEFAULTS, SCALP_ALL_PAIRS, SCALP_PRESETS, TFS, type ModeConfig, type Settings, type TF } from "@/lib/settings";
 
 function NumInput({
@@ -30,13 +31,6 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
       {children}
       {hint && <span className="field-hint">{hint}</span>}
     </label>
-  );
-}
-
-function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label}
-      className={`toggle ${on ? "on" : ""}`} onClick={() => onChange(!on)}><i /></button>
   );
 }
 
@@ -113,8 +107,18 @@ function ModeEditor<C extends ModeConfig>({
         <Field label="Expire after (h)" hint="Close as 'expired' if neither level hit">
           <NumInput value={cfg.expire_hours} step={0.5} min={0.25} max={168} onChange={(v) => set("expire_hours", v)} />
         </Field>
+        <Field label="Zone filter (OB / FVG)"
+          hint={cfg.zone_filter ? "On: only signals inside an Order Block / FVG are sent" : "Off: every signal is sent (default)"}>
+          <Toggle on={cfg.zone_filter} onChange={(v) => set("zone_filter", v)} label={`${title} zone filter`} />
+        </Field>
       </div>
       {badOrder && <div className="banner warn">Trend timeframe should be higher than the entry timeframe.</div>}
+      {cfg.zone_filter && (
+        <p className="muted small">
+          Zone filter is unproven (small backtest sample). Rejected signals are logged on the bot PC only;
+          compare with <code>zone_report.py</code> before trusting it.
+        </p>
+      )}
     </section>
   );
 }

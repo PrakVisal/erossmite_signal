@@ -13,6 +13,8 @@ export interface ModeConfig {
   cooldown_min: number;
   min_atr: number;
   expire_hours: number;
+  /** Only send signals whose candle is inside an Order Block / FVG zone (backend/smc_zones.py). */
+  zone_filter: boolean;
 }
 
 /** Scalping adds `all`: run every pair in SCALP_ALL_PAIRS instead of entry_tf/trend_tf. */
@@ -34,11 +36,12 @@ export const DEFAULTS: Settings = {
   session_end_utc: 21,
   swing: {
     enabled: true, entry_tf: "M15", trend_tf: "H1",
-    sl_atr: 1.5, rr: 2, max_spread: 0.5, cooldown_min: 60, min_atr: 0, expire_hours: 24,
+    sl_atr: 1.5, rr: 2, max_spread: 0.5, cooldown_min: 60, min_atr: 0, expire_hours: 24, zone_filter: false,
   },
   scalping: {
     enabled: true, entry_tf: "M5", trend_tf: "M15",
     sl_atr: 1, rr: 1.5, max_spread: 0.35, cooldown_min: 10, min_atr: 0.5, expire_hours: 3, all: false,
+    zone_filter: false,
   },
 };
 
@@ -76,6 +79,7 @@ function modeCfg(v: unknown, d: ModeConfig): ModeConfig {
     cooldown_min: Math.round(num(o.cooldown_min, d.cooldown_min, 0, 1440)),
     min_atr: num(o.min_atr, d.min_atr, 0, 50),
     expire_hours: num(o.expire_hours, d.expire_hours, 0.25, 168),
+    zone_filter: typeof o.zone_filter === "boolean" ? o.zone_filter : d.zone_filter,
   };
 }
 

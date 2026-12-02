@@ -1,6 +1,7 @@
 import { TFS } from "@/lib/settings";
 import { botAuth, fail, noStore } from "@/lib/secure";
 import { insertSignal } from "@/lib/store";
+import type { ZoneType } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,16 @@ export async function POST(req: Request) {
   const dir = b.side === "BUY" ? 1 : -1;
   if (dir * (b.entry - b.sl) <= 0 || dir * (b.tp - b.entry) <= 0) return fail("sl/tp on the wrong side of entry");
 
+  // optional zone (zone filter on): all three fields or none
+  const hasZone = b.zone_type !== undefined || b.zone_low !== undefined || b.zone_high !== undefined;
+  if (hasZone) {
+    if (b.zone_type !== "OB" && b.zone_type !== "FVG") return fail("bad zone_type");
+    if (!finite(b.zone_low) || !finite(b.zone_high) || b.zone_low > b.zone_high) return fail("bad zone_low/zone_high");
+  }
+  const zone = hasZone
+    ? { zone_type: b.zone_type as ZoneType, zone_low: b.zone_low as number, zone_high: b.zone_high as number }
+    : { zone_type: null, zone_low: null, zone_high: null };
+
   try {
     const created = await insertSignal({
       id: b.id,
@@ -40,6 +51,7 @@ export async function POST(req: Request) {
       rsi: optNum(b.rsi),
       atr: optNum(b.atr),
       bar_time: Math.round(b.bar_time),
+      ...zone,
     });
     return Response.json({ created }, { headers: noStore });
   } catch (e) {

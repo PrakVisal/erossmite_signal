@@ -1,5 +1,6 @@
 export type Mode = "swing" | "scalping";
 export type SignalStatus = "open" | "tp" | "sl" | "expired";
+export type ZoneType = "OB" | "FVG";
 
 export interface Signal {
   id: string;
@@ -15,11 +16,18 @@ export interface Signal {
   rsi: number | null;
   atr: number | null;
   bar_time: number;
+  zone_type: ZoneType | null; // zone filter: the OB / FVG the signal candle was in (null = filter off / older row)
+  zone_low: number | null;
+  zone_high: number | null;
   status: SignalStatus;
   r_result: number | null;
   created_at: string;
   closed_at: string | null;
 }
+
+/** Active OB / FVG zone for the chart: [kind, dir (1 bullish, -1 bearish), low, high, born (epoch s)]. Display only. */
+export type ChartZone = [ZoneType, 1 | -1, number, number, number];
+export type ChartZones = Record<Mode, ChartZone[]>;
 
 /** [time, open, high, low, close]  (time = broker-server epoch seconds) */
 export type Candle = [number, number, number, number, number];
