@@ -15,12 +15,17 @@ export interface ModeConfig {
   expire_hours: number;
 }
 
+/** Scalping adds `all`: run every pair in SCALP_ALL_PAIRS instead of entry_tf/trend_tf. */
+export interface ScalpConfig extends ModeConfig {
+  all: boolean;
+}
+
 export interface Settings {
   telegram_enabled: boolean;
   session_start_utc: number;
   session_end_utc: number;
   swing: ModeConfig;
-  scalping: ModeConfig;
+  scalping: ScalpConfig;
 }
 
 export const DEFAULTS: Settings = {
@@ -33,7 +38,7 @@ export const DEFAULTS: Settings = {
   },
   scalping: {
     enabled: true, entry_tf: "M5", trend_tf: "M15",
-    sl_atr: 1, rr: 1.5, max_spread: 0.35, cooldown_min: 10, min_atr: 0.5, expire_hours: 3,
+    sl_atr: 1, rr: 1.5, max_spread: 0.35, cooldown_min: 10, min_atr: 0.5, expire_hours: 3, all: false,
   },
 };
 
@@ -42,6 +47,12 @@ export const SCALP_PRESETS: { label: string; entry_tf: TF; trend_tf: TF }[] = [
   { label: "M1 · fastest", entry_tf: "M1", trend_tf: "M5" },
   { label: "M5 · balanced", entry_tf: "M5", trend_tf: "M15" },
   { label: "M15 · slower", entry_tf: "M15", trend_tf: "H1" },
+];
+
+/** Pairs the bot checks when scalping `all` is on (M1/M5 left out: spread cost). Keep in sync with signal_bot.py. */
+export const SCALP_ALL_PAIRS: { entry_tf: TF; trend_tf: TF }[] = [
+  { entry_tf: "M15", trend_tf: "H1" },
+  { entry_tf: "M5", trend_tf: "M15" },
 ];
 
 function num(v: unknown, d: number, min: number, max: number): number {
@@ -83,6 +94,11 @@ export function sanitize(input: unknown): Settings {
     session_start_utc: start,
     session_end_utc: end,
     swing: modeCfg(o.swing, DEFAULTS.swing),
-    scalping: modeCfg(o.scalping, DEFAULTS.scalping),
+    scalping: scalpCfg(o.scalping, DEFAULTS.scalping),
   };
+}
+
+function scalpCfg(v: unknown, d: ScalpConfig): ScalpConfig {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  return { ...modeCfg(v, d), all: typeof o.all === "boolean" ? o.all : d.all };
 }

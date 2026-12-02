@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { DEFAULTS, SCALP_PRESETS, TFS, type ModeConfig, type Settings, type TF } from "@/lib/settings";
+import { DEFAULTS, SCALP_ALL_PAIRS, SCALP_PRESETS, TFS, type ModeConfig, type Settings, type TF } from "@/lib/settings";
 
 function NumInput({
   value, onChange, step = 1, min, max,
@@ -40,21 +40,22 @@ function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =
   );
 }
 
-function TfSelect({ value, onChange }: { value: TF; onChange: (t: TF) => void }) {
+function TfSelect({ value, onChange, disabled }: { value: TF; onChange: (t: TF) => void; disabled?: boolean }) {
   return (
-    <select className="select" value={value} onChange={(e) => onChange(e.target.value as TF)}>
+    <select className="select" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as TF)}>
       {TFS.map((t) => <option key={t}>{t}</option>)}
     </select>
   );
 }
 
-function ModeEditor({
-  title, blurb, cfg, onChange, presets,
+function ModeEditor<C extends ModeConfig>({
+  title, blurb, cfg, onChange, presets, all, onAll,
 }: {
-  title: string; blurb: string; cfg: ModeConfig; onChange: (c: ModeConfig) => void; presets?: boolean;
+  title: string; blurb: string; cfg: C; onChange: (c: C) => void; presets?: boolean;
+  all?: boolean; onAll?: (v: boolean) => void;
 }) {
   const set = <K extends keyof ModeConfig>(k: K, v: ModeConfig[K]) => onChange({ ...cfg, [k]: v });
-  const badOrder = TFS.indexOf(cfg.trend_tf) <= TFS.indexOf(cfg.entry_tf);
+  const badOrder = !all && TFS.indexOf(cfg.trend_tf) <= TFS.indexOf(cfg.entry_tf);
   return (
     <section className={`panel mode-card ${cfg.enabled ? "" : "disabled"}`}>
       <div className="panel-head">
@@ -69,20 +70,30 @@ function ModeEditor({
         <div className="chips preset-row">
           {SCALP_PRESETS.map((p) => (
             <button key={p.label} type="button"
-              className={`chip ${cfg.entry_tf === p.entry_tf && cfg.trend_tf === p.trend_tf ? "active" : ""}`}
-              onClick={() => onChange({ ...cfg, entry_tf: p.entry_tf, trend_tf: p.trend_tf })}>
+              className={`chip ${!all && cfg.entry_tf === p.entry_tf && cfg.trend_tf === p.trend_tf ? "active" : ""}`}
+              onClick={() => {
+                onChange({ ...cfg, entry_tf: p.entry_tf, trend_tf: p.trend_tf });
+                onAll?.(false); // after onChange: cfg still carries the old `all`
+              }}>
               {p.label}
             </button>
           ))}
+          {onAll && (
+            <button type="button" className={`chip ${all ? "active" : ""}`} aria-pressed={!!all}
+              title={`Check ${SCALP_ALL_PAIRS.map((p) => `${p.entry_tf}/${p.trend_tf}`).join(" and ")}; one shared cooldown`}
+              onClick={() => onAll(!all)}>
+              ALL
+            </button>
+          )}
         </div>
       )}
 
       <div className="form-grid">
-        <Field label="Entry timeframe" hint="Candle that triggers the signal">
-          <TfSelect value={cfg.entry_tf} onChange={(v) => set("entry_tf", v)} />
+        <Field label="Entry timeframe" hint={all ? "Set by ALL" : "Candle that triggers the signal"}>
+          <TfSelect value={cfg.entry_tf} disabled={all} onChange={(v) => set("entry_tf", v)} />
         </Field>
-        <Field label="Trend timeframe" hint="Bigger picture filter">
-          <TfSelect value={cfg.trend_tf} onChange={(v) => set("trend_tf", v)} />
+        <Field label="Trend timeframe" hint={all ? "Set by ALL" : "Bigger picture filter"}>
+          <TfSelect value={cfg.trend_tf} disabled={all} onChange={(v) => set("trend_tf", v)} />
         </Field>
         <Field label="Stop loss (× ATR)" hint="Distance = this × ATR(14)">
           <NumInput value={cfg.sl_atr} step={0.1} min={0.2} max={5} onChange={(v) => set("sl_atr", v)} />
@@ -182,8 +193,10 @@ export default function SettingsPage() {
           title="Scalping signal"
           blurb="Fast momentum: EMA20/50 trend, entry on an EMA9/21 cross above/below daily VWAP with RSI in range."
           cfg={s.scalping}
-          onChange={(c) => setS({ ...s, scalping: c })}
+          onChange={(c) => setS((prev) => (prev ? { ...prev, scalping: c } : prev))}
           presets
+          all={s.scalping.all}
+          onAll={(v) => setS((prev) => (prev ? { ...prev, scalping: { ...prev.scalping, all: v } } : prev))}
         />
       </div>
 

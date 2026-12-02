@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-01
+- Settings: scalping `ALL` chip. When on, the bot checks both M15/H1 and M5/M15 (not M1/M5) with the same SL/RR/spread/ATR/cooldown; the timeframe boxes are disabled. New setting `scalping.all` (default off).
+
 
 ## 2026-11-23
 - Session hours can run overnight (start hour > end hour). Default is now 23 -> 21 UTC = 06:00 -> 04:00 Cambodia time; the Settings page marks an end hour on the next day.
