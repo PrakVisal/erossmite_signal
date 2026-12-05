@@ -1,6 +1,8 @@
 import { q } from "./db";
 import { DEFAULTS, sanitize, type Settings } from "./settings";
-import type { Candle, ChartZones, Heartbeat, LiveTick, Mode, Signal, SignalStatus, Stats, ZoneType } from "./types";
+import type {
+  AppUser, Candle, ChartZones, Heartbeat, LiveTick, Mode, Role, Signal, SignalStatus, Stats, ZoneType,
+} from "./types";
 
 const SYMBOL = "XAUUSD";
 
@@ -159,4 +161,59 @@ export async function getCandles(tf: string, symbol = SYMBOL): Promise<{ candles
     [symbol, tf],
   );
   return rows.length ? { candles: rows[0].data, age_sec: rows[0].age } : null;
+}
+
+// ------------------------------------------------------------------- users
+// bigint ids are sent as text: JS numbers cannot hold every bigint.
+const USER_COLS = `id::text AS id, telegram_id::text AS telegram_id, username, first_name, label, role, active,
+  created_at, last_login`;
+
+/** Current role/active of a logged-in user (checked on every request, so a ban works at once). */
+export async function getUserAccess(id: string): Promise<{ role: Role; active: boolean } | null> {
+  const rows = await q<{ role: Role; active: boolean }>(`SELECT role, active FROM users WHERE id = $1::bigint`, [id]);
+  return rows[0] ?? null;
+}
+
+export async function getUserByTelegramId(telegramId: string): Promise<AppUser | null> {
+  const rows = await q<AppUser>(`SELECT ${USER_COLS} FROM users WHERE telegram_id = $1::bigint`, [telegramId]);
+  return rows[0] ?? null;
+}
+
+/** After a verified Telegram login: refresh the profile fields Telegram sent and stamp last_login. */
+export async function touchLogin(id: string, username: string | null, firstName: string | null): Promise<void> {
+  await q(`UPDATE users SET username = $2, first_name = $3, last_login = now() WHERE id = $1::bigint`,
+    [id, username, firstName]);
+}
+
+export async function listUsers(): Promise<AppUser[]> {
+  return q<AppUser>(`SELECT ${USER_COLS} FROM users ORDER BY role, created_at LIMIT 500`);
+}
+
+/** Adds a viewer. Returns null when the Telegram id already exists. Admins come only from ADMIN_TELEGRAM_ID. */
+export async function addViewer(telegramId: string, label: string | null): Promise<AppUser | null> {
+  const rows = await q<AppUser>(
+    `INSERT INTO users (telegram_id, label, role, active) VALUES ($1::bigint, $2, 'viewer', true)
+     ON CONFLICT (telegram_id) DO NOTHING RETURNING ${USER_COLS}`,
+    [telegramId, label],
+  );
+  return rows[0] ?? null;
+}
+
+/** Edits a viewer only (the admin row is managed by ADMIN_TELEGRAM_ID). Returns null when not found / not a viewer. */
+export async function updateViewer(
+  id: string, patch: { active?: boolean; label?: string | null },
+): Promise<AppUser | null> {
+  const rows = await q<AppUser>(
+    `UPDATE users SET
+       active = CASE WHEN $2::boolean IS NULL THEN active ELSE $2::boolean END,
+       label  = CASE WHEN $3::boolean THEN $4 ELSE label END
+     WHERE id = $1::bigint AND role = 'viewer' RETURNING ${USER_COLS}`,
+    [id, patch.active ?? null, patch.label !== undefined, patch.label ?? null],
+  );
+  return rows[0] ?? null;
+}
+
+export async function deleteViewer(id: string): Promise<boolean> {
+  const rows = await q(`DELETE FROM users WHERE id = $1::bigint AND role = 'viewer' RETURNING id`, [id]);
+  return rows.length > 0;
 }

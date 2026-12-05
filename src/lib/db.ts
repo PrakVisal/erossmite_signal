@@ -14,6 +14,26 @@ function sql(): Sql {
 
 let ready: Promise<void> | null = null;
 
+/** Telegram user ids are positive integers below 2^53 (Telegram guarantees at most 52 significant bits). */
+export function isTelegramId(v: string): boolean {
+  return /^[1-9]\d{0,15}$/.test(v) && Number(v) <= Number.MAX_SAFE_INTEGER;
+}
+
+/**
+ * The ONLY way an admin is created: ADMIN_TELEGRAM_ID is upserted as an active admin, and every other admin
+ * row is demoted to viewer (so changing the env var moves the admin role). The API never grants "admin".
+ */
+async function seedAdmin(db: Sql): Promise<void> {
+  const id = (process.env.ADMIN_TELEGRAM_ID ?? "").trim();
+  if (!isTelegramId(id)) return; // not configured: nobody is admin
+  await db.query(
+    `INSERT INTO users (telegram_id, role, active) VALUES ($1::bigint, 'admin', true)
+     ON CONFLICT (telegram_id) DO UPDATE SET role = 'admin', active = true`,
+    [id],
+  );
+  await db.query(`UPDATE users SET role = 'viewer' WHERE role = 'admin' AND telegram_id <> $1::bigint`, [id]);
+}
+
 /** Creates the tables on first use, so there is no manual migration step. */
 function ensureSchema(): Promise<void> {
   if (!ready) {
@@ -64,6 +84,18 @@ function ensureSchema(): Promise<void> {
         value      jsonb NOT NULL,
         updated_at timestamptz NOT NULL DEFAULT now()
       )`);
+      await db.query(`CREATE TABLE IF NOT EXISTS users (
+        id          bigserial PRIMARY KEY,
+        telegram_id bigint NOT NULL UNIQUE,
+        username    text,
+        first_name  text,
+        label       text,
+        role        text NOT NULL DEFAULT 'viewer' CHECK (role IN ('admin', 'viewer')),
+        active      boolean NOT NULL DEFAULT true,
+        created_at  timestamptz NOT NULL DEFAULT now(),
+        last_login  timestamptz
+      )`);
+      await seedAdmin(db);
     })().catch((e) => {
       ready = null; // retry on the next request
       throw e;

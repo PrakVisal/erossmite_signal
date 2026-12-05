@@ -33,8 +33,10 @@ Data lives in Neon Postgres. A Python bot (`../backend`) pushes signals/candles 
 - SQL: parameterized queries only (tagged template or `$1` params). Never build SQL by string concatenation.
 - Compare secrets with `safeEqual`, never `===`.
 - `lib/secure.ts` uses `node:crypto` → never import it from `middleware.ts` (Edge runtime).
-- Secrets only in `.env` (`DATABASE_URL`, `APP_PASSWORD`, `AUTH_SECRET`, `INGEST_API_KEY`).
+- Secrets only in `.env` (`DATABASE_URL`, `TELEGRAM_LOGIN_BOT_TOKEN`, `AUTH_SECRET`, `INGEST_API_KEY`).
   Never hardcode, log, or send them to the client; never give them a `NEXT_PUBLIC_` prefix.
+- Every user-facing route handler starts with `guard("viewer")` or `guard("admin")` from `lib/guard.ts`
+  (re-checks role + `active` in the database). Admins come only from `ADMIN_TELEGRAM_ID`.
 - Never read or print `.env`. When a new env var is needed, add it to `.env.example` with a comment.
 - Error messages sent to the client must not leak stack traces or DB details.
 - Avoid `dangerouslySetInnerHTML`.

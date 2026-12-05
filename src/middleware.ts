@@ -3,20 +3,39 @@ import { COOKIE, verifySession } from "@/lib/auth";
 
 // /api/bot/* is protected by the bot's bearer token inside the route handlers instead.
 const PUBLIC = ["/login", "/api/login", "/api/bot"];
+// Admin only. Viewers may read signals, stats, candles, live and status.
+const ADMIN = ["/settings", "/admin", "/api/settings", "/api/admin"];
 
+const under = (pathname: string, list: string[]) => list.some((p) => pathname === p || pathname.startsWith(p + "/"));
+
+/**
+ * Edge check of the signed cookie only (fast, no database). Route handlers and the (app) layout re-check the
+ * user's role and `active` flag in the database on every request, so a ban or demotion takes effect at once.
+ */
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  if (PUBLIC.some((p) => pathname === p || pathname.startsWith(p + "/"))) return NextResponse.next();
+  if (under(pathname, PUBLIC)) return NextResponse.next();
 
-  if (await verifySession(req.cookies.get(COOKIE)?.value)) return NextResponse.next();
+  const session = await verifySession(req.cookies.get(COOKIE)?.value);
+  const api = pathname.startsWith("/api/");
 
-  if (pathname.startsWith("/api/")) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!session) {
+    if (api) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    const url = req.nextUrl.clone();
+    url.pathname = "/login";
+    url.search = "";
+    return NextResponse.redirect(url);
   }
-  const url = req.nextUrl.clone();
-  url.pathname = "/login";
-  url.search = "";
-  return NextResponse.redirect(url);
+
+  if (session.role !== "admin" && under(pathname, ADMIN)) {
+    if (api) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+    const url = req.nextUrl.clone();
+    url.pathname = "/";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+
+  return NextResponse.next();
 }
 
 export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg).*)"] };

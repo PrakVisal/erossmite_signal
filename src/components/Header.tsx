@@ -4,12 +4,13 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { usePoll } from "@/hooks/usePoll";
 import { ageLabel, fmtPrice } from "@/lib/format";
-import type { StatusResponse } from "@/lib/types";
+import type { Role, StatusResponse } from "@/lib/types";
 
-const NAV = [
+const NAV: { href: string; label: string; admin?: boolean }[] = [
   { href: "/", label: "Dashboard" },
   { href: "/history", label: "History" },
-  { href: "/settings", label: "Settings" },
+  { href: "/settings", label: "Settings", admin: true },
+  { href: "/admin/users", label: "Users", admin: true },
 ];
 
 function botState(s: StatusResponse | null): { cls: string; text: string } {
@@ -26,7 +27,7 @@ function botState(s: StatusResponse | null): { cls: string; text: string } {
   return { cls: "online", text: "Bot online" };
 }
 
-export default function Header() {
+export default function Header({ role }: { role: Role }) {
   const path = usePathname();
   const router = useRouter();
   const { data } = usePoll<StatusResponse>("/api/status", 5000);
@@ -53,7 +54,7 @@ export default function Header() {
         </Link>
 
         <nav className="nav">
-          {NAV.map((n) => (
+          {NAV.filter((n) => !n.admin || role === "admin").map((n) => (
             <Link
               key={n.href}
               href={n.href}
@@ -70,6 +71,7 @@ export default function Header() {
               {fmtPrice(hb.bid)}
             </span>
           )}
+          {role === "viewer" && <span className="pill" title="Read-only access">Viewer</span>}
           <span className={`pill ${st.cls}`}>
             <i />
             {st.text}

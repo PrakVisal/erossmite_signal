@@ -71,3 +71,18 @@ export interface StatusResponse {
   heartbeat: Heartbeat | null;
   age_sec: number | null;
 }
+
+export type Role = "admin" | "viewer";
+
+/** Row of the `users` table as sent to the admin page. telegram_id is a string (bigint). */
+export interface AppUser {
+  id: string;
+  telegram_id: string;
+  username: string | null;
+  first_name: string | null;
+  label: string | null;
+  role: Role;
+  active: boolean;
+  created_at: string;
+  last_login: string | null;
+}

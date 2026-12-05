@@ -21,3 +21,25 @@ export const noStore = { "Cache-Control": "no-store" };
 export function fail(error: string, status = 400): Response {
   return Response.json({ error }, { status, headers: noStore });
 }
+
+/** Client IP as seen by the platform proxy (Vercel sets x-forwarded-for / x-real-ip). */
+export function clientIp(req: Request): string {
+  const fwd = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return (fwd || req.headers.get("x-real-ip") || "unknown").slice(0, 64);
+}
+
+/**
+ * Fixed-window limiter in memory. Per server instance only (serverless instances do not share it), so it slows
+ * down guessing but is not a hard global cap. Returns the seconds to wait, or 0 when the call is allowed.
+ */
+export function rateLimit(bucket: Map<string, { n: number; reset: number }>, key: string, max: number, windowMs: number): number {
+  const now = Date.now();
+  if (bucket.size > 5000) for (const [k, v] of bucket) if (v.reset <= now) bucket.delete(k); // keep memory bounded
+  const e = bucket.get(key);
+  if (!e || e.reset <= now) {
+    bucket.set(key, { n: 1, reset: now + windowMs });
+    return 0;
+  }
+  e.n += 1;
+  return e.n > max ? Math.ceil((e.reset - now) / 1000) : 0;
+}

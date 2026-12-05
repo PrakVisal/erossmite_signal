@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-05
+- Login is now "Log in with Telegram" (Telegram Login Widget). The password login (`APP_PASSWORD`) is removed; everyone must sign in again.
+- New `users` table (created automatically). Only Telegram ids in it, and active, can sign in. The admin is `ADMIN_TELEGRAM_ID` (env); there is no other way to become admin.
+- Roles: viewers see the dashboard, history, chart and bot status; Settings and the new Users page (`/admin/users`: add a viewer by Telegram id + label, deactivate / reactivate, delete) are admin only. Role and active are re-checked in the database on every request, so a deactivation applies at once.
+- Login is rate-limited (10 tries / 10 min per IP). New env vars: `TELEGRAM_LOGIN_BOT_TOKEN`, `TELEGRAM_LOGIN_BOT_NAME`, `ADMIN_TELEGRAM_ID`.
+
 ## 2026-12-02
 - Settings: "Zone filter (OB / FVG)" toggle per mode (default off). New setting `zone_filter` on swing and scalping.
 - Signals can carry the zone they passed (`zone_type`, `zone_low`, `zone_high`; columns added automatically, old rows stay empty). The chart draws it as a shaded band, the signal card shows it.

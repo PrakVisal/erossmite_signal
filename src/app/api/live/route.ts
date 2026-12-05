@@ -1,10 +1,12 @@
-import { getLive } from "@/lib/store";
+import { getLive, getUserAccess } from "@/lib/store";
+import { guard } from "@/lib/guard";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const STREAM_MS = 50_000; // close before Vercel's limit; EventSource reconnects by itself
 const TICK_MS = 1_000;
+const RECHECK_MS = 10_000; // a ban also ends an open stream within this time
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -14,6 +16,8 @@ const sleep = (ms: number, signal: AbortSignal) =>
 
 /** Server-Sent Events: pushes the latest live price once a second. */
 export async function GET(req: Request) {
+  const g = await guard("viewer");
+  if (g instanceof Response) return g;
   const enc = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(ctrl) {
@@ -21,7 +25,13 @@ export async function GET(req: Request) {
       const end = Date.now() + STREAM_MS;
       send("retry: 1000\n\n");
       try {
+        let recheck = Date.now() + RECHECK_MS;
         while (Date.now() < end && !req.signal.aborted) {
+          if (Date.now() >= recheck) {
+            recheck = Date.now() + RECHECK_MS;
+            const access = await getUserAccess(g.uid).catch(() => null);
+            if (!access?.active) break; // deleted / deactivated: close; the reconnect then gets 401
+          }
           try {
             const live = await getLive();
             // sent every tick (even if unchanged) so the page sees age_sec grow when the bot stops
