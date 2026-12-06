@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07
+- New logo (Eros Smith shield, EsM): header, login page, browser tab icon (`app/icon.png`) and phone home-screen icon (`app/apple-icon.png`). Logo files in `public/brand/` load without login.
+- Users page: "Label" is replaced by an optional **Email** (validated, stored lower-case, one email per user). Set it when adding a viewer or edit it inline (✎) for any user, the admin included. New column `users.email` (added automatically; the old `label` column is kept unused).
+- Users page: search (email, @username, name, Telegram ID) and filters for role, status (active / deactivated) and devices (logged in / not logged in), with a "x of y users" count and Clear.
+
 ## 2026-12-06
 - Server-side sessions (new `sessions` table, created automatically). Each login is one device; the cookie holds a random key, only its hash is stored. Stay logged in while you use the site: viewers are logged out after 30 days without a visit (90 days at most), the admin after 7 days (30 at most). Everyone logs in once more after this update.
 - Log out now ends the session on the server. Deactivating a user logs them out on every device.

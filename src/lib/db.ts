@@ -117,6 +117,9 @@ function ensureSchema(): Promise<void> {
         expires_at timestamptz NOT NULL
       )`);
       await db.query(`CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions (user_id)`);
+      // email replaces the old free-text label on the Users page (label is kept, unused, so no data is lost)
+      await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email text`);
+      await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS users_email_uq ON users (lower(email)) WHERE email IS NOT NULL`);
       await seedAdmin(db);
     })().catch((e) => {
       ready = null; // retry on the next request

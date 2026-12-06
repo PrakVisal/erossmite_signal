@@ -165,7 +165,7 @@ export async function getCandles(tf: string, symbol = SYMBOL): Promise<{ candles
 
 // ------------------------------------------------------------------- users
 // bigint ids are sent as text: JS numbers cannot hold every bigint.
-const USER_COLS = `id::text AS id, telegram_id::text AS telegram_id, username, first_name, label, role, active,
+const USER_COLS = `id::text AS id, telegram_id::text AS telegram_id, username, first_name, email, role, active,
   created_at, last_login`;
 
 
@@ -188,26 +188,36 @@ export async function listUsers(): Promise<AdminUserRow[]> {
   );
 }
 
+/** True when another user already has this email (case-insensitive). */
+export async function emailTaken(email: string, exceptUserId?: string): Promise<boolean> {
+  const rows = await q(
+    `SELECT 1 FROM users WHERE lower(email) = lower($1) AND ($2::bigint IS NULL OR id <> $2::bigint) LIMIT 1`,
+    [email, exceptUserId ?? null],
+  );
+  return rows.length > 0;
+}
+
 /** Adds a viewer. Returns null when the Telegram id already exists. Admins come only from ADMIN_TELEGRAM_ID. */
-export async function addViewer(telegramId: string, label: string | null): Promise<AppUser | null> {
+export async function addViewer(telegramId: string, email: string | null): Promise<AppUser | null> {
   const rows = await q<AppUser>(
-    `INSERT INTO users (telegram_id, label, role, active) VALUES ($1::bigint, $2, 'viewer', true)
+    `INSERT INTO users (telegram_id, email, role, active) VALUES ($1::bigint, $2, 'viewer', true)
      ON CONFLICT (telegram_id) DO NOTHING RETURNING ${USER_COLS}`,
-    [telegramId, label],
+    [telegramId, email],
   );
   return rows[0] ?? null;
 }
 
-/** Edits a viewer only (the admin row is managed by ADMIN_TELEGRAM_ID). Returns null when not found / not a viewer. */
-export async function updateViewer(
-  id: string, patch: { active?: boolean; label?: string | null },
-): Promise<AppUser | null> {
+/** Sets (or clears) the email of any user, the admin included. Null when the user does not exist. */
+export async function setUserEmail(id: string, email: string | null): Promise<AppUser | null> {
+  const rows = await q<AppUser>(`UPDATE users SET email = $2 WHERE id = $1::bigint RETURNING ${USER_COLS}`, [id, email]);
+  return rows[0] ?? null;
+}
+
+/** Activates / deactivates a viewer (the admin row is managed by ADMIN_TELEGRAM_ID). Null when not found / not a viewer. */
+export async function setViewerActive(id: string, active: boolean): Promise<AppUser | null> {
   const rows = await q<AppUser>(
-    `UPDATE users SET
-       active = CASE WHEN $2::boolean IS NULL THEN active ELSE $2::boolean END,
-       label  = CASE WHEN $3::boolean THEN $4 ELSE label END
-     WHERE id = $1::bigint AND role = 'viewer' RETURNING ${USER_COLS}`,
-    [id, patch.active ?? null, patch.label !== undefined, patch.label ?? null],
+    `UPDATE users SET active = $2 WHERE id = $1::bigint AND role = 'viewer' RETURNING ${USER_COLS}`,
+    [id, active],
   );
   return rows[0] ?? null;
 }

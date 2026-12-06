@@ -43,11 +43,8 @@ export default function Header({ role }: { role: Role }) {
     <header className="topbar">
       <div className="topbar-in">
         <Link href="/" className="brand">
-          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="3" y="9" width="4" height="9" rx="1" fill="#2ebd85" />
-            <rect x="10" y="4" width="4" height="12" rx="1" fill="#e8b84a" />
-            <rect x="17" y="7" width="4" height="10" rx="1" fill="#f6465d" />
-          </svg>
+          {/* eslint-disable-next-line @next/next/no-img-element -- small static logo, no optimisation needed */}
+          <img src="/brand/logo-128.png" alt="" width={20} height={32} className="brand-logo" />
           <span>
             ErosSmite <em>Signals</em>
           </span>

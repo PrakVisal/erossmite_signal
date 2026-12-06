@@ -80,7 +80,7 @@ export interface AppUser {
   telegram_id: string;
   username: string | null;
   first_name: string | null;
-  label: string | null;
+  email: string | null;
   role: Role;
   active: boolean;
   created_at: string;

@@ -162,6 +162,16 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .select, .field input[type="number"], .login-card input {
   width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
 }
+/* One custom chevron for every dropdown: same size and same distance from the right edge, whatever the width. */
+.select {
+  appearance: none; -webkit-appearance: none;
+  padding-right: 34px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%238b95a1' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; background-size: 12px 12px;
+}
+.select:hover { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23e8b84a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.select:disabled { cursor: not-allowed; opacity: .55; }
+.select option { background: var(--panel); color: var(--text); }
 .toolbar .select { width: auto; }
 .select:hover, .field input:hover, .login-card input:hover { border-color: #3a4552; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
@@ -185,6 +195,8 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
 .login-card { width: 100%; max-width: 360px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 28px; display: flex; flex-direction: column; gap: 12px; }
 .login-card h1 { font-size: 20px; font-weight: 650; }
+.login-logo { display: block; width: 74px; height: auto; margin: 0 auto 4px; }
+.brand-logo { display: block; height: 32px; width: auto; }
 .btn.tg { background: #2aabee; border-color: #2aabee; color: #fff; text-align: center; padding: 10px 14px; }
 .btn.tg:hover:not(:disabled) { background: #229ed9; border-color: #229ed9; }
 .tg-wait { display: flex; flex-direction: column; gap: 10px; text-align: center; }
@@ -202,6 +214,17 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .off-row td { opacity: .5; }
 .btn.danger { color: #ffb4bf; border-color: #5a2430; }
 .devices-row td { background: var(--panel-2); white-space: normal; }
+.user-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.user-filters .search { flex: 1 1 260px; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.user-filters .search:hover { border-color: #3a4552; }
+.user-filters .select { width: auto; }
+.email-cell { display: inline-flex; align-items: center; gap: 6px; }
+.icon-btn { background: none; border: 0; padding: 2px 4px; color: var(--muted); cursor: pointer; border-radius: 5px; }
+.icon-btn:hover:not(:disabled) { color: var(--gold); }
+.email-edit { display: flex; gap: 6px; align-items: center; }
+.email-edit input { width: 220px; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; }
+input[aria-invalid="true"] { border-color: #5a2430 !important; }
+.err-text { color: #ffb4bf; }
 .devices { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; padding: 4px 0; }
 .device-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; width: 100%; }
 .device-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }

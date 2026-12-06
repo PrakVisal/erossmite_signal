@@ -1,8 +1,8 @@
 import { isTelegramId } from "@/lib/db";
 import { guard } from "@/lib/guard";
 import { fail, noStore } from "@/lib/secure";
-import { addViewer, listUsers } from "@/lib/store";
-import { cleanLabel } from "@/lib/validate";
+import { addViewer, emailTaken, listUsers } from "@/lib/store";
+import { cleanEmail } from "@/lib/validate";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +16,7 @@ export async function GET() {
   }
 }
 
-/** Add a viewer by numeric Telegram id (+ optional label). Admins come only from ADMIN_TELEGRAM_ID. */
+/** Add a viewer by numeric Telegram id (+ optional email). Admins come only from ADMIN_TELEGRAM_ID. */
 export async function POST(req: Request) {
   const g = await guard("admin");
   if (g instanceof Response) return g;
@@ -30,11 +30,12 @@ export async function POST(req: Request) {
   if (body.role !== undefined && body.role !== "viewer") {
     return fail("Only viewers can be added here. The admin is set by ADMIN_TELEGRAM_ID on the server.", 403);
   }
-  const label = cleanLabel(body.label);
-  if (label === false) return fail("label must be text, at most 60 characters");
+  const email = cleanEmail(body.email);
+  if (email === false) return fail("email is not a valid email address");
 
   try {
-    const user = await addViewer(rawId.trim(), label);
+    if (email && (await emailTaken(email))) return fail("This email is already used by another user", 409);
+    const user = await addViewer(rawId.trim(), email);
     if (!user) return fail("This Telegram id is already in the list", 409);
     return Response.json({ user }, { status: 201, headers: noStore });
   } catch {
