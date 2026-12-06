@@ -87,9 +87,20 @@ export interface AppUser {
   last_login: string | null;
 }
 
-/** Users page row: the user plus how many devices are logged in. */
+/** Users page row: the user plus how many devices are logged in, and whether it is the Owner. */
 export interface AdminUserRow extends AppUser {
   sessions: number;
+  owner: boolean;
+}
+
+/** One line of the activity log. */
+export interface AuditEntry {
+  id: string;
+  at: string;
+  actor: string;
+  action: string;
+  target: string | null;
+  detail: string | null;
 }
 
 /** One logged-in device (raw user agent is never sent to the browser, only a short label). */

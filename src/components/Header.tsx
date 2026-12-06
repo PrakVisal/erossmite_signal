@@ -11,6 +11,7 @@ const NAV: { href: string; label: string; admin?: boolean }[] = [
   { href: "/history", label: "History" },
   { href: "/settings", label: "Settings", admin: true },
   { href: "/admin/users", label: "Users", admin: true },
+  { href: "/admin/activity", label: "Activity", admin: true },
 ];
 
 function botState(s: StatusResponse | null): { cls: string; text: string } {

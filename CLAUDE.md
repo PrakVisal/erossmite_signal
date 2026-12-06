@@ -37,7 +37,9 @@ Data lives in Neon Postgres. A Python bot (`../backend`) pushes signals/candles 
 - Secrets only in `.env` (`DATABASE_URL`, `TELEGRAM_LOGIN_BOT_TOKEN`, `AUTH_SECRET`, `INGEST_API_KEY`).
   Never hardcode, log, or send them to the client; never give them a `NEXT_PUBLIC_` prefix.
 - Every user-facing route handler starts with `guard("viewer")` or `guard("admin")` from `lib/guard.ts`
-  (re-checks the session row in `sessions` + role + `active` in the database). Admins come only from `ADMIN_TELEGRAM_ID`.
+  (re-checks the session row in `sessions` + role + `active` in the database). The Owner is `ADMIN_TELEGRAM_ID`;
+  only the Owner can promote / demote admins. Who may change whom: `lib/permissions.ts` (route + UI both use it).
+  Log admin actions with `addAudit()` (store.ts); never put secrets or tokens in the log.
   Session lifetimes: `SESSION_LIMITS` in `lib/auth.ts`.
 - Never read or print `.env`. When a new env var is needed, add it to `.env.example` with a comment.
 - Error messages sent to the client must not leak stack traces or DB details.

@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import UserDevices from "@/components/UserDevices";
+import { canChangeRole, canEditSelfOrManage, canManage, type Actor } from "@/lib/permissions";
 import type { AdminUserRow, AppUser } from "@/lib/types";
 
 type Msg = { kind: "ok" | "err"; text: string } | null;
@@ -62,6 +63,7 @@ function EmailCell({ u, disabled, onSave }: { u: AppUser; disabled: boolean; onS
 
 export default function UsersPage() {
   const [users, setUsers] = useState<AdminUserRow[] | null>(null);
+  const [me, setMe] = useState<Actor | null>(null); // who is looking (decides which buttons show; the server re-checks)
   const [open, setOpen] = useState<string | null>(null); // user id whose devices are shown
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState<string | null>(null); // id of the row being changed, or "add"
@@ -75,8 +77,9 @@ export default function UsersPage() {
 
   const load = useCallback(async () => {
     try {
-      const j = (await call("/api/admin/users")) as { users: AdminUserRow[] };
+      const j = (await call("/api/admin/users")) as { users: AdminUserRow[]; me: Actor };
       setUsers(j.users);
+      setMe(j.me);
     } catch (e) {
       setMsg({ kind: "err", text: `Can’t load users: ${e instanceof Error ? e.message : "error"}` });
     }
@@ -143,6 +146,15 @@ export default function UsersPage() {
   const setActive = (u: AppUser, active: boolean) =>
     run(u.id, () => call(`/api/admin/users/${u.id}`, { method: "PATCH", body: JSON.stringify({ active }) }),
       `${nameOf(u)} ${active ? "reactivated" : "deactivated and logged out on every device"}.`);
+
+  const setRole = (u: AppUser, role: "admin" | "viewer") => {
+    const text = role === "admin"
+      ? `Make ${nameOf(u)} an admin? They can change bot settings and manage viewers. They must log in again.`
+      : `Make ${nameOf(u)} a viewer? They lose admin rights at once and must log in again.`;
+    if (!window.confirm(text)) return;
+    run(u.id, () => call(`/api/admin/users/${u.id}`, { method: "PATCH", body: JSON.stringify({ role }) }),
+      `${nameOf(u)} is now ${role === "admin" ? "an admin" : "a viewer"} (logged out on every device).`);
+  };
 
   const remove = (u: AppUser) => {
     if (!window.confirm(`Delete ${nameOf(u)}? They lose access at once.`)) return;
@@ -231,10 +243,19 @@ export default function UsersPage() {
               {shown?.map((u) => (
                 <Fragment key={u.id}>
                   <tr className={u.active ? "" : "off-row"}>
-                    <td><EmailCell u={u} disabled={busy !== null} onSave={(v) => saveEmail(u, v)} /></td>
+                    <td>
+                      {me && canEditSelfOrManage(me, u)
+                        ? <EmailCell u={u} disabled={busy !== null} onSave={(v) => saveEmail(u, v)} />
+                        : u.email ?? <span className="muted">—</span>}
+                    </td>
                     <td>{who(u)}</td>
                     <td className="mono">{u.telegram_id}</td>
-                    <td><span className={`role ${u.role}`}>{u.role === "admin" ? "Admin" : "Viewer"}</span></td>
+                    <td>
+                      <span className={`role ${u.owner ? "owner" : u.role}`}>
+                        {u.owner ? "Owner" : u.role === "admin" ? "Admin" : "Viewer"}
+                      </span>
+                      {me?.uid === u.id && <span className="muted small"> (you)</span>}
+                    </td>
                     <td>{u.active ? "Active" : "Deactivated"}</td>
                     <td className="muted">{when(u.last_login)}</td>
                     <td>
@@ -244,22 +265,34 @@ export default function UsersPage() {
                       </button>
                     </td>
                     <td>
-                      {u.role === "admin" ? (
-                        <span className="muted small" title="Set by ADMIN_TELEGRAM_ID on the server">Managed by server</span>
-                      ) : (
+                      {me && (canManage(me, u) || canChangeRole(me, u)) ? (
                         <div className="row-actions">
-                          <button className="btn ghost sm" disabled={busy !== null} onClick={() => setActive(u, !u.active)}>
-                            {u.active ? "Deactivate" : "Reactivate"}
-                          </button>
-                          <button className="btn ghost sm danger" disabled={busy !== null} onClick={() => remove(u)}>Delete</button>
+                          {canChangeRole(me, u) && (
+                            <button className="btn ghost sm" disabled={busy !== null}
+                              onClick={() => setRole(u, u.role === "admin" ? "viewer" : "admin")}>
+                              {u.role === "admin" ? "Make viewer" : "Make admin"}
+                            </button>
+                          )}
+                          {canManage(me, u) && (
+                            <>
+                              <button className="btn ghost sm" disabled={busy !== null} onClick={() => setActive(u, !u.active)}>
+                                {u.active ? "Deactivate" : "Reactivate"}
+                              </button>
+                              <button className="btn ghost sm danger" disabled={busy !== null} onClick={() => remove(u)}>Delete</button>
+                            </>
+                          )}
                         </div>
+                      ) : (
+                        <span className="muted small">
+                          {u.owner ? "Set by server (ADMIN_TELEGRAM_ID)" : me?.uid === u.id ? "Your account" : "Owner only"}
+                        </span>
                       )}
                     </td>
                   </tr>
                   {open === u.id && (
                     <tr className="devices-row">
                       <td colSpan={8}>
-                        <UserDevices userId={u.id} name={nameOf(u)} onChange={load} />
+                        <UserDevices userId={u.id} name={nameOf(u)} onChange={load} canRevoke={!!me && canEditSelfOrManage(me, u)} />
                       </td>
                     </tr>
                   )}
@@ -279,7 +312,8 @@ export default function UsersPage() {
           </table>
         </div>
         <p className="muted small note">
-          There is one admin: the Telegram ID in ADMIN_TELEGRAM_ID (server setting). Admins cannot be added here.
+          The Owner is the Telegram ID in ADMIN_TELEGRAM_ID (server setting) and cannot be changed here. Only the Owner
+          can make or remove admins. Admins manage viewers and settings. Every change is recorded in Activity.
         </p>
       </section>
     </>

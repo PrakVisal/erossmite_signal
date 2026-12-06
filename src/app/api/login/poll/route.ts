@@ -3,7 +3,8 @@ import { cookies } from "next/headers";
 import { COOKIE, SESSION_LIMITS, createSession } from "@/lib/auth";
 import { deviceLabel } from "@/lib/format";
 import { clientIp, fail, randomToken, rateLimit } from "@/lib/secure";
-import { getUserByTelegramId, insertSession, pollLoginRequest } from "@/lib/store";
+import { addAudit, getUserByTelegramId, insertSession, pollLoginRequest } from "@/lib/store";
+import { userTag } from "@/lib/guard";
 import { LOGIN_COOKIE, sha256 } from "@/lib/telegram";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +30,9 @@ export async function POST(req: Request) {
     // New server-side session: random key in the (signed) cookie, only its hash in the database.
     const sid = randomToken();
     const { max } = SESSION_LIMITS[user.role];
-    await insertSession(user.id, sha256(sid), deviceLabel(req.headers.get("user-agent")), max);
+    const device = deviceLabel(req.headers.get("user-agent"));
+    await insertSession(user.id, sha256(sid), device, max);
+    await addAudit(user.id, userTag(user), "login", null, `${device} · as ${user.role}`);
 
     const res = NextResponse.json({ status: "ok" }, { headers: { "Cache-Control": "no-store" } });
     res.cookies.set(COOKIE, await createSession({ uid: user.id, role: user.role, sid }, max), {

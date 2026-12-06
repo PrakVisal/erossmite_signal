@@ -17,7 +17,9 @@ async function call(url: string, method = "GET"): Promise<unknown> {
 }
 
 /** Logged-in devices of one user, with "Log out" per device and "Log out everywhere". Admin page only. */
-export default function UserDevices({ userId, name, onChange }: { userId: string; name: string; onChange: () => void }) {
+export default function UserDevices({ userId, name, onChange, canRevoke }: {
+  userId: string; name: string; onChange: () => void; canRevoke: boolean;
+}) {
   const [list, setList] = useState<DeviceSession[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -67,11 +69,11 @@ export default function UserDevices({ userId, name, onChange }: { userId: string
                 <span className="muted small">
                   logged in {when(s.created_at)} · last active {when(s.last_seen)} · ends by {when(s.expires_at)}
                 </span>
-                <button className="btn ghost sm" disabled={busy} onClick={() => revoke(s.id)}>Log out</button>
+                {canRevoke && <button className="btn ghost sm" disabled={busy} onClick={() => revoke(s.id)}>Log out</button>}
               </li>
             ))}
           </ul>
-          <button className="btn ghost sm danger" disabled={busy} onClick={() => revoke()}>Log out everywhere</button>
+          {canRevoke && <button className="btn ghost sm danger" disabled={busy} onClick={() => revoke()}>Log out everywhere</button>}
         </>
       )}
     </div>

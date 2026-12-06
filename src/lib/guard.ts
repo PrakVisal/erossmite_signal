@@ -1,6 +1,7 @@
 // Node-only (route handlers, server components). Do not import from middleware.
 import { cookies } from "next/headers";
 import { COOKIE, SESSION_LIMITS, verifySession, type Session } from "./auth";
+import { ownerTelegramId } from "./db";
 import { fail, sha256 } from "./secure";
 import { getSessionAccess, touchSession } from "./store";
 import type { Role } from "./types";
@@ -8,7 +9,15 @@ import type { Role } from "./types";
 export interface CurrentUser {
   uid: string;
   role: Role; // from the database, not from the cookie
+  owner: boolean; // ADMIN_TELEGRAM_ID: the only one who can promote / demote admins
+  tag: string; // "email (telegram id)" etc., for the activity log
   sessionHash: string; // sha256 of the cookie's session key = sessions.token_hash
+}
+
+/** How a user is named in the activity log: email, else @username, plus the Telegram ID. */
+export function userTag(u: { telegram_id: string; email: string | null; username: string | null }): string {
+  const name = u.email ?? (u.username ? `@${u.username}` : null);
+  return name ? `${name} (${u.telegram_id})` : u.telegram_id;
 }
 
 const idleLimits: Record<Role, number> = { admin: SESSION_LIMITS.admin.idle, viewer: SESSION_LIMITS.viewer.idle };
@@ -19,7 +28,7 @@ export async function checkSession(s: Pick<Session, "uid" | "sid">): Promise<Cur
   const row = await getSessionAccess(sessionHash, s.uid, idleLimits);
   if (!row) return null;
   if (row.stale) await touchSession(row.id).catch(() => undefined); // sliding idle timeout
-  return { uid: s.uid, role: row.role, sessionHash };
+  return { uid: s.uid, role: row.role, owner: row.telegram_id === ownerTelegramId(), tag: userTag(row), sessionHash };
 }
 
 /**

@@ -19,19 +19,24 @@ export function isTelegramId(v: string): boolean {
   return /^[1-9]\d{0,15}$/.test(v) && Number(v) <= Number.MAX_SAFE_INTEGER;
 }
 
+/** The Owner: ADMIN_TELEGRAM_ID (null when not set). Always admin + active; cannot be changed on the Users page. */
+export function ownerTelegramId(): string | null {
+  const id = (process.env.ADMIN_TELEGRAM_ID ?? "").trim();
+  return isTelegramId(id) ? id : null;
+}
+
 /**
- * The ONLY way an admin is created: ADMIN_TELEGRAM_ID is upserted as an active admin, and every other admin
- * row is demoted to viewer (so changing the env var moves the admin role). The API never grants "admin".
+ * Upserts the Owner as an active admin. Other admins are promoted / demoted by the Owner on the Users page
+ * (and stay as they are here). Nobody else can grant "admin".
  */
 async function seedAdmin(db: Sql): Promise<void> {
-  const id = (process.env.ADMIN_TELEGRAM_ID ?? "").trim();
-  if (!isTelegramId(id)) return; // not configured: nobody is admin
+  const id = ownerTelegramId();
+  if (!id) return; // not configured: no Owner
   await db.query(
     `INSERT INTO users (telegram_id, role, active) VALUES ($1::bigint, 'admin', true)
      ON CONFLICT (telegram_id) DO UPDATE SET role = 'admin', active = true`,
     [id],
   );
-  await db.query(`UPDATE users SET role = 'viewer' WHERE role = 'admin' AND telegram_id <> $1::bigint`, [id]);
 }
 
 /** Creates the tables on first use, so there is no manual migration step. */
@@ -120,6 +125,17 @@ function ensureSchema(): Promise<void> {
       // email replaces the old free-text label on the Users page (label is kept, unused, so no data is lost)
       await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email text`);
       await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS users_email_uq ON users (lower(email)) WHERE email IS NOT NULL`);
+      // Activity log (admin page "Activity"). Names are copied in, so entries stay readable after a user is deleted.
+      await db.query(`CREATE TABLE IF NOT EXISTS audit_log (
+        id         bigserial PRIMARY KEY,
+        at         timestamptz NOT NULL DEFAULT now(),
+        actor_id   bigint REFERENCES users(id) ON DELETE SET NULL,
+        actor      text NOT NULL,
+        action     text NOT NULL,
+        target     text,
+        detail     text
+      )`);
+      await db.query(`CREATE INDEX IF NOT EXISTS audit_log_at_idx ON audit_log (at DESC)`);
       await seedAdmin(db);
     })().catch((e) => {
       ready = null; // retry on the next request

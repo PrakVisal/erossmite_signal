@@ -1,7 +1,7 @@
 import { q } from "./db";
 import { DEFAULTS, sanitize, type Settings } from "./settings";
 import type {
-  AdminUserRow, AppUser, Candle, DeviceSession, ChartZones, Heartbeat, LiveTick, Mode, Role, Signal, SignalStatus, Stats, ZoneType,
+  AdminUserRow, AppUser, AuditEntry, Candle, DeviceSession, ChartZones, Heartbeat, LiveTick, Mode, Role, Signal, SignalStatus, Stats, ZoneType,
 } from "./types";
 
 const SYMBOL = "XAUUSD";
@@ -180,8 +180,13 @@ export async function touchLogin(id: string, username: string | null, firstName:
     [id, username, firstName]);
 }
 
-export async function listUsers(): Promise<AdminUserRow[]> {
-  return q<AdminUserRow>(
+export async function getUserById(id: string): Promise<AppUser | null> {
+  const rows = await q<AppUser>(`SELECT ${USER_COLS} FROM users WHERE id = $1::bigint`, [id]);
+  return rows[0] ?? null;
+}
+
+export async function listUsers(): Promise<Omit<AdminUserRow, "owner">[]> {
+  return q<Omit<AdminUserRow, "owner">>(
     `SELECT ${USER_COLS},
        (SELECT count(*) FROM sessions s WHERE s.user_id = users.id AND s.expires_at > now())::int AS sessions
      FROM users ORDER BY role, created_at LIMIT 500`,
@@ -213,17 +218,31 @@ export async function setUserEmail(id: string, email: string | null): Promise<Ap
   return rows[0] ?? null;
 }
 
-/** Activates / deactivates a viewer (the admin row is managed by ADMIN_TELEGRAM_ID). Null when not found / not a viewer. */
-export async function setViewerActive(id: string, active: boolean): Promise<AppUser | null> {
+// The write helpers below never touch the Owner row (ownerTg), as a second guard behind the route checks.
+
+export async function setUserActive(id: string, active: boolean, ownerTg: string | null): Promise<AppUser | null> {
   const rows = await q<AppUser>(
-    `UPDATE users SET active = $2 WHERE id = $1::bigint AND role = 'viewer' RETURNING ${USER_COLS}`,
-    [id, active],
+    `UPDATE users SET active = $2 WHERE id = $1::bigint AND ($3::bigint IS NULL OR telegram_id <> $3::bigint)
+     RETURNING ${USER_COLS}`,
+    [id, active, ownerTg],
   );
   return rows[0] ?? null;
 }
 
-export async function deleteViewer(id: string): Promise<boolean> {
-  const rows = await q(`DELETE FROM users WHERE id = $1::bigint AND role = 'viewer' RETURNING id`, [id]);
+export async function setUserRole(id: string, role: Role, ownerTg: string | null): Promise<AppUser | null> {
+  const rows = await q<AppUser>(
+    `UPDATE users SET role = $2 WHERE id = $1::bigint AND ($3::bigint IS NULL OR telegram_id <> $3::bigint)
+     RETURNING ${USER_COLS}`,
+    [id, role, ownerTg],
+  );
+  return rows[0] ?? null;
+}
+
+export async function deleteUser(id: string, ownerTg: string | null): Promise<boolean> {
+  const rows = await q(
+    `DELETE FROM users WHERE id = $1::bigint AND ($2::bigint IS NULL OR telegram_id <> $2::bigint) RETURNING id`,
+    [id, ownerTg],
+  );
   return rows.length > 0;
 }
 
@@ -302,11 +321,16 @@ export async function insertSession(userId: string, tokenHash: string, device: s
  * The per-request check: session exists, belongs to this user, not past its hard limit, used within the idle
  * limit of the user's CURRENT role, and the user is active. `stale` = last_seen older than 5 min (time to touch).
  */
+export interface SessionAccess {
+  id: string; role: Role; stale: boolean; telegram_id: string; email: string | null; username: string | null;
+}
+
 export async function getSessionAccess(
   tokenHash: string, userId: string, idle: Record<Role, number>,
-): Promise<{ id: string; role: Role; stale: boolean } | null> {
-  const rows = await q<{ id: string; role: Role; stale: boolean }>(
-    `SELECT s.id::text AS id, u.role, s.last_seen < now() - interval '5 minutes' AS stale
+): Promise<SessionAccess | null> {
+  const rows = await q<SessionAccess>(
+    `SELECT s.id::text AS id, u.role, s.last_seen < now() - interval '5 minutes' AS stale,
+            u.telegram_id::text AS telegram_id, u.email, u.username
      FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = $1 AND s.user_id = $2::bigint AND u.active AND s.expires_at > now()
        AND s.last_seen > now() - make_interval(secs => CASE WHEN u.role = 'admin' THEN $3::float8 ELSE $4::float8 END)`,
@@ -338,4 +362,33 @@ export async function deleteUserSessions(userId: string, sessionId?: string): Pr
     ? await q(`DELETE FROM sessions WHERE user_id = $1::bigint AND id = $2::bigint RETURNING id`, [userId, sessionId])
     : await q(`DELETE FROM sessions WHERE user_id = $1::bigint RETURNING id`, [userId]);
   return rows.length;
+}
+
+// --------------------------------------------------------------- audit log
+const AUDIT_KEEP_DAYS = 180;
+
+/** Best effort: a failed log write never blocks the action itself. */
+export async function addAudit(
+  actorId: string | null, actor: string, action: string, target: string | null = null, detail: string | null = null,
+): Promise<void> {
+  try {
+    await q(
+      `INSERT INTO audit_log (actor_id, actor, action, target, detail) VALUES ($1::bigint, $2, $3, $4, $5)`,
+      [actorId, actor.slice(0, 120), action.slice(0, 40), target?.slice(0, 160) ?? null, detail?.slice(0, 2000) ?? null],
+    );
+    if (Math.random() < 0.05) {
+      await q(`DELETE FROM audit_log WHERE at < now() - make_interval(days => $1)`, [AUDIT_KEEP_DAYS]);
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Newest first; `before` = id of the last entry already shown (paging). */
+export async function listAudit(limit: number, before?: string): Promise<AuditEntry[]> {
+  return q<AuditEntry>(
+    `SELECT id::text AS id, at, actor, action, target, detail FROM audit_log
+     WHERE ($1::bigint IS NULL OR id < $1::bigint) ORDER BY id DESC LIMIT $2`,
+    [before ?? null, limit],
+  );
 }

@@ -1,6 +1,8 @@
 # Changelog
 
 ## 2026-12-07
+- Multiple admins. `ADMIN_TELEGRAM_ID` is now the **Owner** (always admin, cannot be changed on the website). The Owner can **Make admin / Make viewer** on the Users page; a role change logs that user out on every device. Admins manage viewers and settings but cannot change other admins or the Owner; nobody can change their own role or status. Promoted admins are no longer reset to viewer when the server starts.
+- New **Activity** page (admins): logins, users added / deleted, role / status / email changes, device logouts, and every settings change with old → new value. Searchable, filter by type, "Load older". Kept 180 days. New table `audit_log` (created automatically).
 - New logo (Eros Smith shield, EsM): header, login page, browser tab icon (`app/icon.png`) and phone home-screen icon (`app/apple-icon.png`). Logo files in `public/brand/` load without login.
 - Users page: "Label" is replaced by an optional **Email** (validated, stored lower-case, one email per user). Set it when adding a viewer or edit it inline (✎) for any user, the admin included. New column `users.email` (added automatically; the old `label` column is kept unused).
 - Users page: search (email, @username, name, Telegram ID) and filters for role, status (active / deactivated) and devices (logged in / not logged in), with a "x of y users" count and Clear.
