@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-06
+- Login no longer uses the Telegram Login Widget (its phone confirmation did not arrive). New flow: "Log in with Telegram" -> the login bot opens in Telegram -> press Start -> Confirm (the code shown must match the website). The page logs in by itself once confirmed. No `/setdomain` needed.
+- The login bot replies with your numeric Telegram ID when you press Start, also when you are not allowed yet (send it to the admin).
+- New env var `TELEGRAM_WEBHOOK_SECRET`; register the webhook once after deploying: `node --env-file=.env scripts/set-telegram-webhook.mjs https://<your-site>`. New table `login_requests` (created automatically; one-time, 5-minute requests).
+
 ## 2026-12-05
 - Login is now "Log in with Telegram" (Telegram Login Widget). The password login (`APP_PASSWORD`) is removed; everyone must sign in again.
 - New `users` table (created automatically). Only Telegram ids in it, and active, can sign in. The admin is `ADMIN_TELEGRAM_ID` (env); there is no other way to become admin.

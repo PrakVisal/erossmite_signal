@@ -1,12 +1,6 @@
 import TelegramLogin from "@/components/TelegramLogin";
 
-export const dynamic = "force-dynamic"; // read the bot name at request time
-
 export default function LoginPage() {
-  // The bot *name* is public (it is shown in the widget). The bot *token* never leaves the server.
-  const raw = process.env.TELEGRAM_LOGIN_BOT_NAME ?? "";
-  const botName = /^[A-Za-z0-9_]{5,32}$/.test(raw) ? raw : null;
-
   return (
     <div className="login-wrap">
       <div className="login-card">
@@ -17,12 +11,10 @@ export default function LoginPage() {
         </svg>
         <h1>ErosSmite Signals</h1>
         <p className="muted">Private dashboard. Sign in with your Telegram account.</p>
-        {botName ? (
-          <TelegramLogin botName={botName} />
-        ) : (
-          <div className="banner err">Login is not configured: set TELEGRAM_LOGIN_BOT_NAME on the server.</div>
-        )}
-        <p className="muted small">Access is by invitation. Send your numeric Telegram ID to the admin to be added.</p>
+        <TelegramLogin />
+        <p className="muted small">
+          Access is by invitation. Don’t know your Telegram ID? Press Start in the login bot and it replies with it.
+        </p>
       </div>
     </div>
   );

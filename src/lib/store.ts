@@ -217,3 +217,64 @@ export async function deleteViewer(id: string): Promise<boolean> {
   const rows = await q(`DELETE FROM users WHERE id = $1::bigint AND role = 'viewer' RETURNING id`, [id]);
   return rows.length > 0;
 }
+
+// ---------------------------------------------------------- login requests
+// Only hashes of the link token and the browser secret are stored.
+export type LoginStatus = "pending" | "approved" | "rejected" | "used" | "expired";
+
+export async function createLoginRequest(tokenHash: string, secretHash: string, code: string, ttlSec: number): Promise<void> {
+  await q(`DELETE FROM login_requests WHERE expires_at < now() - interval '1 hour'`);
+  await q(
+    `INSERT INTO login_requests (token_hash, secret_hash, code, expires_at)
+     VALUES ($1, $2, $3, now() + make_interval(secs => $4))`,
+    [tokenHash, secretHash, code, ttlSec],
+  );
+}
+
+/** First /start with this link: binds it to that Telegram account. Null when unknown, expired or already claimed. */
+export async function claimLoginRequest(tokenHash: string, telegramId: string): Promise<{ id: string; code: string } | null> {
+  const rows = await q<{ id: string; code: string }>(
+    `UPDATE login_requests SET telegram_id = $2::bigint
+     WHERE token_hash = $1 AND status = 'pending' AND telegram_id IS NULL AND expires_at > now()
+     RETURNING id::text AS id, code`,
+    [tokenHash, telegramId],
+  );
+  return rows[0] ?? null;
+}
+
+/** Marks a still-open link as rejected (the Telegram account is not allowed), so the browser can say so. */
+export async function rejectLoginToken(tokenHash: string): Promise<void> {
+  await q(`UPDATE login_requests SET status = 'rejected' WHERE token_hash = $1 AND status = 'pending' AND expires_at > now()`,
+    [tokenHash]);
+}
+
+/** Confirm / Cancel button in Telegram. Only the account that claimed the link can decide. */
+export async function decideLoginRequest(id: string, telegramId: string, approve: boolean): Promise<boolean> {
+  const rows = await q(
+    `UPDATE login_requests SET status = $3
+     WHERE id = $1::bigint AND telegram_id = $2::bigint AND status = 'pending' AND expires_at > now() RETURNING id`,
+    [id, telegramId, approve ? "approved" : "rejected"],
+  );
+  return rows.length > 0;
+}
+
+/**
+ * Browser poll. An approved request is consumed here (status -> used) and its Telegram id returned once.
+ * Otherwise returns the current status.
+ */
+export async function pollLoginRequest(secretHash: string): Promise<{ status: LoginStatus; telegram_id: string | null }> {
+  const used = await q<{ telegram_id: string }>(
+    `UPDATE login_requests SET status = 'used'
+     WHERE secret_hash = $1 AND status = 'approved' AND expires_at > now() RETURNING telegram_id::text AS telegram_id`,
+    [secretHash],
+  );
+  if (used.length) return { status: "approved", telegram_id: used[0].telegram_id };
+  const rows = await q<{ status: LoginStatus; expired: boolean }>(
+    `SELECT status, expires_at <= now() AS expired FROM login_requests WHERE secret_hash = $1`,
+    [secretHash],
+  );
+  const r = rows[0];
+  if (!r) return { status: "expired", telegram_id: null };
+  const open = r.status === "pending" || r.status === "approved";
+  return { status: open && r.expired ? "expired" : r.status === "approved" ? "pending" : r.status, telegram_id: null };
+}

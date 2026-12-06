@@ -1,65 +1,51 @@
-// Node-only. Verifies Telegram Login Widget data: https://core.telegram.org/widgets/login#checking-authorization
-import { createHash, createHmac } from "node:crypto";
-import { safeEqual } from "./secure";
+// Node-only. Deep-link login helpers + a minimal Telegram Bot API client for the LOGIN bot
+// (TELEGRAM_LOGIN_BOT_TOKEN). The signal bot in backend/ is separate and not touched by this.
+import { createHash, randomBytes } from "node:crypto";
 
-export const MAX_AUTH_AGE_SEC = 60 * 60; // reject logins whose Telegram auth_date is older than 1 hour
+export const LOGIN_TTL_SEC = 5 * 60;
+export const LOGIN_COOKIE = "xs_login"; // httpOnly: the browser secret of a pending login
 
-export interface TelegramLogin {
-  telegram_id: string;
-  username: string | null;
-  first_name: string | null;
+/** URL-safe random string (fits Telegram's /start parameter: A-Z a-z 0-9 _ -, max 64). */
+export const randomToken = (bytes = 32) => randomBytes(bytes).toString("base64url");
+export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+
+/** Short code shown in the browser and in Telegram, so the user can see both belong together. */
+export function randomCode(): string {
+  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I
+  const b = randomBytes(4);
+  return Array.from(b, (x) => abc[x % abc.length]).join("");
 }
 
-type Result = { ok: true; user: TelegramLogin } | { ok: false; error: string };
-
-const KEY_RE = /^[a-z_]{1,32}$/;
-const MAX_FIELDS = 12;
-const MAX_VALUE_LEN = 512;
-
-/** Short, display-safe copy of a Telegram profile field (or null). */
-function clip(v: string | undefined, n: number): string | null {
-  const s = (v ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim();
-  return s ? s.slice(0, n) : null;
+export function loginBotName(): string | null {
+  const n = process.env.TELEGRAM_LOGIN_BOT_NAME ?? "";
+  return /^[A-Za-z0-9_]{5,32}$/.test(n) ? n : null;
 }
 
 /**
- * Checks shape, hash and freshness. The hash covers every field Telegram sent (except `hash`), so unknown fields
- * are kept in the check string rather than dropped. Never logs anything: the payload and the token stay private.
+ * Calls a Bot API method. Returns false on any failure. Never logs: the URL contains the bot token.
  */
-export function verifyTelegramLogin(body: unknown, botToken: string, nowSec = Math.floor(Date.now() / 1000)): Result {
-  if (!body || typeof body !== "object" || Array.isArray(body)) return { ok: false, error: "invalid login data" };
-  const entries = Object.entries(body as Record<string, unknown>);
-  if (entries.length < 3 || entries.length > MAX_FIELDS) return { ok: false, error: "invalid login data" };
-
-  const fields: Record<string, string> = {};
-  for (const [k, v] of entries) {
-    if (!KEY_RE.test(k)) return { ok: false, error: "invalid login data" };
-    if (typeof v === "number" && Number.isFinite(v)) fields[k] = String(v);
-    else if (typeof v === "string" && v.length <= MAX_VALUE_LEN) fields[k] = v;
-    else return { ok: false, error: "invalid login data" };
+export async function tgCall(method: string, body: Record<string, unknown>): Promise<boolean> {
+  const token = process.env.TELEGRAM_LOGIN_BOT_TOKEN;
+  if (!token) return false;
+  try {
+    const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(5000),
+      cache: "no-store",
+    });
+    return r.ok;
+  } catch {
+    return false;
   }
+}
 
-  const { hash, id, auth_date } = fields;
-  if (!hash || !/^[0-9a-f]{64}$/.test(hash)) return { ok: false, error: "invalid login data" };
-  if (!id || !/^[1-9]\d{0,15}$/.test(id) || Number(id) > Number.MAX_SAFE_INTEGER) {
-    return { ok: false, error: "invalid login data" };
-  }
-  if (!auth_date || !/^\d{1,12}$/.test(auth_date)) return { ok: false, error: "invalid login data" };
-
-  const checkString = Object.keys(fields)
-    .filter((k) => k !== "hash")
-    .sort()
-    .map((k) => `${k}=${fields[k]}`)
-    .join("\n");
-  const secret = createHash("sha256").update(botToken).digest();
-  const expected = createHmac("sha256", secret).update(checkString).digest("hex");
-  if (!safeEqual(hash, expected)) return { ok: false, error: "Telegram login could not be verified" };
-
-  const age = nowSec - Number(auth_date);
-  if (age > MAX_AUTH_AGE_SEC || age < -60) return { ok: false, error: "Telegram login expired, please try again" };
-
-  return {
-    ok: true,
-    user: { telegram_id: id, username: clip(fields.username, 64), first_name: clip(fields.first_name, 64) },
-  };
+/** Plain text only (no parse_mode), so nothing in the message can be interpreted as markup. */
+export function sendText(chatId: number, text: string, buttons?: { text: string; data: string }[]) {
+  return tgCall("sendMessage", {
+    chat_id: chatId,
+    text,
+    ...(buttons ? { reply_markup: { inline_keyboard: [buttons.map((b) => ({ text: b.text, callback_data: b.data }))] } } : {}),
+  });
 }

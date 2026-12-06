@@ -14,7 +14,8 @@ Data lives in Neon Postgres. A Python bot (`../backend`) pushes signals/candles 
 - `src/lib/` – server logic: `db.ts` (SQL client + schema), `store.ts` (queries), `auth.ts` (JWT session, Edge-safe),
   `secure.ts` (Node-only: `botAuth`, `safeEqual`, `fail`, `noStore`), `settings.ts`, `format.ts`, `types.ts` (shared types)
 - `src/components/` – UI components, `src/hooks/` – client hooks (`usePoll`)
-- `src/middleware.ts` – guards every route except `/login`, `/api/login`, `/api/bot`
+- `src/middleware.ts` – guards every route except `/login`, `/api/login`, `/api/bot`, `/api/telegram/webhook`
+  (the webhook checks Telegram's secret_token header = `TELEGRAM_WEBHOOK_SECRET`)
 
 ## Conventions
 - TypeScript strict; no `any` – use `unknown` and narrow. Shared types go in `lib/types.ts`.

@@ -3,69 +3,89 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
-type TgUser = Record<string, string | number>;
+type Pending = { url: string; code: string; until: number };
+type PollStatus = "pending" | "ok" | "rejected" | "expired" | "used" | "wait";
 
-declare global {
-  interface Window {
-    onTelegramAuth?: (user: TgUser) => void;
-  }
-}
+const POLL_MS = 2000;
 
-const WIDGET_SRC = "https://telegram.org/js/telegram-widget.js?22";
-
-/** Telegram Login Widget. Telegram calls window.onTelegramAuth with the signed data; the server verifies it. */
-export default function TelegramLogin({ botName }: { botName: string }) {
+/** Deep-link login: open the bot in Telegram, press Start, confirm; this page waits for the confirmation. */
+export default function TelegramLogin() {
   const router = useRouter();
-  const box = useRef<HTMLDivElement>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  async function start() {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await fetch("/api/login/start", { method: "POST", cache: "no-store" });
+      const j = (await r.json().catch(() => null)) as { url?: string; code?: string; expires_in?: number; error?: string } | null;
+      if (!r.ok || !j?.url || !j.code) throw new Error(j?.error ?? "Could not start the login");
+      setPending({ url: j.url, code: j.code, until: Date.now() + (j.expires_in ?? 300) * 1000 });
+      window.open(j.url, "_blank", "noopener");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Network error, try again");
+    }
+    setBusy(false);
+  }
 
   useEffect(() => {
-    window.onTelegramAuth = async (user: TgUser) => {
-      setBusy(true);
-      setError(null);
+    if (!pending) return;
+    let alive = true;
+    const tick = async () => {
+      if (Date.now() > pending.until) {
+        setPending(null);
+        setError("The login request expired. Click the button to try again.");
+        return;
+      }
       try {
-        const r = await fetch("/api/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(user),
-        });
-        if (r.ok) {
+        const r = await fetch("/api/login/poll", { method: "POST", cache: "no-store" });
+        const j = (await r.json().catch(() => null)) as { status?: PollStatus } | null;
+        const st = j?.status;
+        if (!alive) return;
+        if (st === "ok") {
           router.replace("/");
           router.refresh();
           return;
         }
-        const j = await r.json().catch(() => null);
-        setError(j?.error ?? "Login failed");
+        if (st === "rejected" || st === "used" || st === "expired") {
+          setPending(null);
+          setError(st === "rejected"
+            ? "Login was cancelled, or this Telegram account is not allowed. The bot told you your Telegram ID: send it to the admin."
+            : "The login request expired. Click the button to try again.");
+          return;
+        }
       } catch {
-        setError("Network error, try again");
+        /* network blip: keep waiting */
       }
-      setBusy(false);
+      if (alive) timer.current = setTimeout(tick, POLL_MS);
     };
-
-    const el = box.current;
-    if (el && !el.hasChildNodes()) {
-      const s = document.createElement("script");
-      s.async = true;
-      s.src = WIDGET_SRC;
-      s.setAttribute("data-telegram-login", botName);
-      s.setAttribute("data-size", "large");
-      s.setAttribute("data-radius", "9");
-      s.setAttribute("data-userpic", "false");
-      s.setAttribute("data-onauth", "onTelegramAuth(user)");
-      s.onerror = () => setError("Could not load the Telegram login button. Check your connection.");
-      el.appendChild(s);
-    }
+    timer.current = setTimeout(tick, POLL_MS);
     return () => {
-      delete window.onTelegramAuth;
+      alive = false;
+      clearTimeout(timer.current);
     };
-  }, [botName, router]);
+  }, [pending, router]);
+
+  if (!pending) {
+    return (
+      <>
+        <button className="btn tg" onClick={start} disabled={busy}>
+          {busy ? "Starting…" : "Log in with Telegram"}
+        </button>
+        {error && <div className="banner err">{error}</div>}
+      </>
+    );
+  }
 
   return (
-    <>
-      <div ref={box} className="tg-login" aria-busy={busy} />
-      {busy && <p className="muted small">Checking…</p>}
-      {error && <div className="banner err">{error}</div>}
-    </>
+    <div className="tg-wait">
+      <p>In Telegram, press <b>Start</b>, then <b>Confirm</b>. The code there must be:</p>
+      <div className="tg-code mono">{pending.code}</div>
+      <a className="btn tg" href={pending.url} target="_blank" rel="noopener noreferrer">Open Telegram</a>
+      <p className="muted small">Waiting for confirmation… <button className="link" onClick={() => setPending(null)}>Cancel</button></p>
+    </div>
   );
 }

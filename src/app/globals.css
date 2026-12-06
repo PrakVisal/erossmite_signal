@@ -185,7 +185,11 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
 .login-card { width: 100%; max-width: 360px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 28px; display: flex; flex-direction: column; gap: 12px; }
 .login-card h1 { font-size: 20px; font-weight: 650; }
-.tg-login { min-height: 44px; display: flex; justify-content: center; }
+.btn.tg { background: #2aabee; border-color: #2aabee; color: #fff; text-align: center; padding: 10px 14px; }
+.btn.tg:hover:not(:disabled) { background: #229ed9; border-color: #229ed9; }
+.tg-wait { display: flex; flex-direction: column; gap: 10px; text-align: center; }
+.tg-code { font-size: 26px; font-weight: 700; letter-spacing: .25em; color: var(--gold); padding: 6px 0; }
+.link { background: none; border: 0; padding: 0; color: var(--gold); text-decoration: underline; cursor: pointer; font: inherit; }
 
 /* ---------- admin: users ---------- */
 .user-add { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; }

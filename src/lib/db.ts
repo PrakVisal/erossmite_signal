@@ -95,6 +95,17 @@ function ensureSchema(): Promise<void> {
         created_at  timestamptz NOT NULL DEFAULT now(),
         last_login  timestamptz
       )`);
+      // Telegram deep-link login: one row per "Log in" click, single use, expires after a few minutes.
+      await db.query(`CREATE TABLE IF NOT EXISTS login_requests (
+        id          bigserial PRIMARY KEY,
+        token_hash  text NOT NULL UNIQUE,
+        secret_hash text NOT NULL UNIQUE,
+        code        text NOT NULL,
+        telegram_id bigint,
+        status      text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','used')),
+        created_at  timestamptz NOT NULL DEFAULT now(),
+        expires_at  timestamptz NOT NULL
+      )`);
       await seedAdmin(db);
     })().catch((e) => {
       ready = null; // retry on the next request
