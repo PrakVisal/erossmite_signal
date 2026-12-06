@@ -1,5 +1,9 @@
 // Node-only helpers (route handlers). Do not import from middleware.
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+
+/** URL-safe random string (also fits Telegram's /start parameter: A-Z a-z 0-9 _ -, max 64). */
+export const randomToken = (bytes = 32) => randomBytes(bytes).toString("base64url");
+export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
 export function safeEqual(a: string, b: string): boolean {
   const ha = createHash("sha256").update(a).digest();

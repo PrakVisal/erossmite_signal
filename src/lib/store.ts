@@ -1,7 +1,7 @@
 import { q } from "./db";
 import { DEFAULTS, sanitize, type Settings } from "./settings";
 import type {
-  AppUser, Candle, ChartZones, Heartbeat, LiveTick, Mode, Role, Signal, SignalStatus, Stats, ZoneType,
+  AdminUserRow, AppUser, Candle, DeviceSession, ChartZones, Heartbeat, LiveTick, Mode, Role, Signal, SignalStatus, Stats, ZoneType,
 } from "./types";
 
 const SYMBOL = "XAUUSD";
@@ -168,11 +168,6 @@ export async function getCandles(tf: string, symbol = SYMBOL): Promise<{ candles
 const USER_COLS = `id::text AS id, telegram_id::text AS telegram_id, username, first_name, label, role, active,
   created_at, last_login`;
 
-/** Current role/active of a logged-in user (checked on every request, so a ban works at once). */
-export async function getUserAccess(id: string): Promise<{ role: Role; active: boolean } | null> {
-  const rows = await q<{ role: Role; active: boolean }>(`SELECT role, active FROM users WHERE id = $1::bigint`, [id]);
-  return rows[0] ?? null;
-}
 
 export async function getUserByTelegramId(telegramId: string): Promise<AppUser | null> {
   const rows = await q<AppUser>(`SELECT ${USER_COLS} FROM users WHERE telegram_id = $1::bigint`, [telegramId]);
@@ -185,8 +180,12 @@ export async function touchLogin(id: string, username: string | null, firstName:
     [id, username, firstName]);
 }
 
-export async function listUsers(): Promise<AppUser[]> {
-  return q<AppUser>(`SELECT ${USER_COLS} FROM users ORDER BY role, created_at LIMIT 500`);
+export async function listUsers(): Promise<AdminUserRow[]> {
+  return q<AdminUserRow>(
+    `SELECT ${USER_COLS},
+       (SELECT count(*) FROM sessions s WHERE s.user_id = users.id AND s.expires_at > now())::int AS sessions
+     FROM users ORDER BY role, created_at LIMIT 500`,
+  );
 }
 
 /** Adds a viewer. Returns null when the Telegram id already exists. Admins come only from ADMIN_TELEGRAM_ID. */
@@ -277,4 +276,56 @@ export async function pollLoginRequest(secretHash: string): Promise<{ status: Lo
   if (!r) return { status: "expired", telegram_id: null };
   const open = r.status === "pending" || r.status === "approved";
   return { status: open && r.expired ? "expired" : r.status === "approved" ? "pending" : r.status, telegram_id: null };
+}
+
+// ---------------------------------------------------------------- sessions
+export async function insertSession(userId: string, tokenHash: string, device: string, maxSec: number): Promise<void> {
+  await q(`DELETE FROM sessions WHERE expires_at < now()`); // housekeeping, cheap
+  await q(
+    `INSERT INTO sessions (token_hash, user_id, device, expires_at)
+     VALUES ($1, $2::bigint, $3, now() + make_interval(secs => $4::float8))`,
+    [tokenHash, userId, device, maxSec],
+  );
+}
+
+/**
+ * The per-request check: session exists, belongs to this user, not past its hard limit, used within the idle
+ * limit of the user's CURRENT role, and the user is active. `stale` = last_seen older than 5 min (time to touch).
+ */
+export async function getSessionAccess(
+  tokenHash: string, userId: string, idle: Record<Role, number>,
+): Promise<{ id: string; role: Role; stale: boolean } | null> {
+  const rows = await q<{ id: string; role: Role; stale: boolean }>(
+    `SELECT s.id::text AS id, u.role, s.last_seen < now() - interval '5 minutes' AS stale
+     FROM sessions s JOIN users u ON u.id = s.user_id
+     WHERE s.token_hash = $1 AND s.user_id = $2::bigint AND u.active AND s.expires_at > now()
+       AND s.last_seen > now() - make_interval(secs => CASE WHEN u.role = 'admin' THEN $3::float8 ELSE $4::float8 END)`,
+    [tokenHash, userId, idle.admin, idle.viewer],
+  );
+  return rows[0] ?? null;
+}
+
+/** Sliding idle timeout: written at most every 5 minutes per session, not on every request. */
+export async function touchSession(id: string): Promise<void> {
+  await q(`UPDATE sessions SET last_seen = now() WHERE id = $1::bigint`, [id]);
+}
+
+export async function deleteSessionByHash(tokenHash: string): Promise<void> {
+  await q(`DELETE FROM sessions WHERE token_hash = $1`, [tokenHash]);
+}
+
+export async function listUserSessions(userId: string): Promise<DeviceSession[]> {
+  return q<DeviceSession>(
+    `SELECT id::text AS id, COALESCE(device, 'Unknown device') AS device, created_at, last_seen, expires_at
+     FROM sessions WHERE user_id = $1::bigint AND expires_at > now() ORDER BY last_seen DESC LIMIT 50`,
+    [userId],
+  );
+}
+
+/** Log out one device (sessionId) or every device of the user. Returns how many were removed. */
+export async function deleteUserSessions(userId: string, sessionId?: string): Promise<number> {
+  const rows = sessionId
+    ? await q(`DELETE FROM sessions WHERE user_id = $1::bigint AND id = $2::bigint RETURNING id`, [userId, sessionId])
+    : await q(`DELETE FROM sessions WHERE user_id = $1::bigint RETURNING id`, [userId]);
+  return rows.length;
 }

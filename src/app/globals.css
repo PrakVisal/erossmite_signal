@@ -201,6 +201,11 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .role.admin { color: var(--gold); border-color: var(--gold); }
 .off-row td { opacity: .5; }
 .btn.danger { color: #ffb4bf; border-color: #5a2430; }
+.devices-row td { background: var(--panel-2); white-space: normal; }
+.devices { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; padding: 4px 0; }
+.device-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.device-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.device-list li .btn { margin-left: auto; }
 @media (max-width: 640px) { .user-add { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---------- responsive ---------- */

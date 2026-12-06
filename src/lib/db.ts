@@ -106,6 +106,17 @@ function ensureSchema(): Promise<void> {
         created_at  timestamptz NOT NULL DEFAULT now(),
         expires_at  timestamptz NOT NULL
       )`);
+      // Server-side sessions: one row per logged-in device. The cookie carries a random key; only its hash is stored.
+      await db.query(`CREATE TABLE IF NOT EXISTS sessions (
+        id         bigserial PRIMARY KEY,
+        token_hash text NOT NULL UNIQUE,
+        user_id    bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        device     text,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        last_seen  timestamptz NOT NULL DEFAULT now(),
+        expires_at timestamptz NOT NULL
+      )`);
+      await db.query(`CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions (user_id)`);
       await seedAdmin(db);
     })().catch((e) => {
       ready = null; // retry on the next request

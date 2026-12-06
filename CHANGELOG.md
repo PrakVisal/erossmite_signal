@@ -1,6 +1,9 @@
 # Changelog
 
 ## 2026-12-06
+- Server-side sessions (new `sessions` table, created automatically). Each login is one device; the cookie holds a random key, only its hash is stored. Stay logged in while you use the site: viewers are logged out after 30 days without a visit (90 days at most), the admin after 7 days (30 at most). Everyone logs in once more after this update.
+- Log out now ends the session on the server. Deactivating a user logs them out on every device.
+- Users page: a "Devices" column per user (also the admin) lists logged-in devices (e.g. "Chrome on Windows", last active) with "Log out" per device and "Log out everywhere".
 - Login no longer uses the Telegram Login Widget (its phone confirmation did not arrive). New flow: "Log in with Telegram" -> the login bot opens in Telegram -> press Start -> Confirm (the code shown must match the website). The page logs in by itself once confirmed. No `/setdomain` needed.
 - The login bot replies with your numeric Telegram ID when you press Start, also when you are not allowed yet (send it to the admin).
 - New env var `TELEGRAM_WEBHOOK_SECRET`; register the webhook once after deploying: `node --env-file=.env scripts/set-telegram-webhook.mjs https://<your-site>`. New table `login_requests` (created automatically; one-time, 5-minute requests).

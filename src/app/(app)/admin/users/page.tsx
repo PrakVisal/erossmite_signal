@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import type { AppUser } from "@/lib/types";
+import { Fragment, useCallback, useEffect, useState } from "react";
+import UserDevices from "@/components/UserDevices";
+import type { AdminUserRow, AppUser } from "@/lib/types";
 
 type Msg = { kind: "ok" | "err"; text: string } | null;
 
@@ -24,7 +25,8 @@ function who(u: AppUser): string {
 }
 
 export default function UsersPage() {
-  const [users, setUsers] = useState<AppUser[] | null>(null);
+  const [users, setUsers] = useState<AdminUserRow[] | null>(null);
+  const [open, setOpen] = useState<string | null>(null); // user id whose devices are shown
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState<string | null>(null); // id of the row being changed, or "add"
   const [tgId, setTgId] = useState("");
@@ -32,7 +34,7 @@ export default function UsersPage() {
 
   const load = useCallback(async () => {
     try {
-      const j = (await call("/api/admin/users")) as { users: AppUser[] };
+      const j = (await call("/api/admin/users")) as { users: AdminUserRow[] };
       setUsers(j.users);
     } catch (e) {
       setMsg({ kind: "err", text: `Can’t load users: ${e instanceof Error ? e.message : "error"}` });
@@ -73,7 +75,7 @@ export default function UsersPage() {
 
   const setActive = (u: AppUser, active: boolean) =>
     run(u.id, () => call(`/api/admin/users/${u.id}`, { method: "PATCH", body: JSON.stringify({ active }) }),
-      `${u.label ?? u.telegram_id} ${active ? "reactivated" : "deactivated (signed out on the next request)"}.`);
+      `${u.label ?? u.telegram_id} ${active ? "reactivated" : "deactivated and logged out on every device"}.`);
 
   const remove = (u: AppUser) => {
     if (!window.confirm(`Delete ${u.label ?? u.telegram_id}? They lose access at once.`)) return;
@@ -125,19 +127,26 @@ export default function UsersPage() {
           <table className="tbl users">
             <thead>
               <tr>
-                <th>Label</th><th>Telegram</th><th>Telegram ID</th><th>Role</th><th>Status</th><th>Last login</th>
+                <th>Label</th><th>Telegram</th><th>Telegram ID</th><th>Role</th><th>Status</th><th>Last login</th><th>Devices</th>
                 <th className="num">Actions</th>
               </tr>
             </thead>
             <tbody>
               {users?.map((u) => (
-                <tr key={u.id} className={u.active ? "" : "off-row"}>
+                <Fragment key={u.id}>
+                <tr className={u.active ? "" : "off-row"}>
                   <td>{u.label ?? <span className="muted">—</span>}</td>
                   <td>{who(u)}</td>
                   <td className="mono">{u.telegram_id}</td>
                   <td><span className={`role ${u.role}`}>{u.role === "admin" ? "Admin" : "Viewer"}</span></td>
                   <td>{u.active ? "Active" : "Deactivated"}</td>
                   <td className="muted">{when(u.last_login)}</td>
+                  <td>
+                    <button className={`btn ghost sm ${open === u.id ? "on" : ""}`} aria-expanded={open === u.id}
+                      onClick={() => setOpen(open === u.id ? null : u.id)}>
+                      {u.sessions} {u.sessions === 1 ? "device" : "devices"} {open === u.id ? "▴" : "▾"}
+                    </button>
+                  </td>
                   <td>
                     {u.role === "admin" ? (
                       <span className="muted small" title="Set by ADMIN_TELEGRAM_ID on the server">Managed by server</span>
@@ -151,9 +160,17 @@ export default function UsersPage() {
                     )}
                   </td>
                 </tr>
+                {open === u.id && (
+                  <tr className="devices-row">
+                    <td colSpan={8}>
+                      <UserDevices userId={u.id} name={u.label ?? u.username ?? u.telegram_id} onChange={load} />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
               {users && users.length === 0 && (
-                <tr><td colSpan={7} className="empty-cell">No users yet. Set ADMIN_TELEGRAM_ID on the server.</td></tr>
+                <tr><td colSpan={8} className="empty-cell">No users yet. Set ADMIN_TELEGRAM_ID on the server.</td></tr>
               )}
             </tbody>
           </table>

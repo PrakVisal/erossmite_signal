@@ -86,3 +86,17 @@ export interface AppUser {
   created_at: string;
   last_login: string | null;
 }
+
+/** Users page row: the user plus how many devices are logged in. */
+export interface AdminUserRow extends AppUser {
+  sessions: number;
+}
+
+/** One logged-in device (raw user agent is never sent to the browser, only a short label). */
+export interface DeviceSession {
+  id: string;
+  device: string;
+  created_at: string;
+  last_seen: string;
+  expires_at: string;
+}

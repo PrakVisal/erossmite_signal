@@ -1,5 +1,7 @@
-import { getLive, getUserAccess } from "@/lib/store";
-import { guard } from "@/lib/guard";
+import { getLive } from "@/lib/store";
+import { checkSession, guard } from "@/lib/guard";
+import { COOKIE, verifySession } from "@/lib/auth";
+import { cookies } from "next/headers";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -18,6 +20,7 @@ const sleep = (ms: number, signal: AbortSignal) =>
 export async function GET(req: Request) {
   const g = await guard("viewer");
   if (g instanceof Response) return g;
+  const session = await verifySession((await cookies()).get(COOKIE)?.value); // valid: guard just passed
   const enc = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(ctrl) {
@@ -29,8 +32,8 @@ export async function GET(req: Request) {
         while (Date.now() < end && !req.signal.aborted) {
           if (Date.now() >= recheck) {
             recheck = Date.now() + RECHECK_MS;
-            const access = await getUserAccess(g.uid).catch(() => null);
-            if (!access?.active) break; // deleted / deactivated: close; the reconnect then gets 401
+            const still = session ? await checkSession(session).catch(() => null) : null;
+            if (!still) break; // logged out / revoked / deactivated: close; the reconnect then gets 401
           }
           try {
             const live = await getLive();

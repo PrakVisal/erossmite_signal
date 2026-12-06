@@ -1,6 +1,6 @@
 import { guard } from "@/lib/guard";
 import { fail, noStore } from "@/lib/secure";
-import { deleteViewer, updateViewer } from "@/lib/store";
+import { deleteUserSessions, deleteViewer, updateViewer } from "@/lib/store";
 import { cleanLabel, isRowId } from "@/lib/validate";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +36,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
   try {
     const user = await updateViewer(id, patch);
     if (!user) return fail(NOT_VIEWER, 404);
+    if (patch.active === false) await deleteUserSessions(id); // logged out on every device, not just blocked
     return Response.json({ user }, { headers: noStore });
   } catch {
     return fail("database error", 500);

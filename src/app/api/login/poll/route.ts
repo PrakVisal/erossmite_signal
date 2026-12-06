@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { COOKIE, SESSION_MAX_AGE, createSession } from "@/lib/auth";
-import { clientIp, fail, rateLimit } from "@/lib/secure";
-import { getUserByTelegramId, pollLoginRequest } from "@/lib/store";
+import { COOKIE, SESSION_LIMITS, createSession } from "@/lib/auth";
+import { deviceLabel } from "@/lib/format";
+import { clientIp, fail, randomToken, rateLimit } from "@/lib/secure";
+import { getUserByTelegramId, insertSession, pollLoginRequest } from "@/lib/store";
 import { LOGIN_COOKIE, sha256 } from "@/lib/telegram";
 
 export const dynamic = "force-dynamic";
@@ -25,13 +26,18 @@ export async function POST(req: Request) {
     const user = await getUserByTelegramId(r.telegram_id);
     if (!user || !user.active) return Response.json({ status: "rejected" }, { headers: { "Cache-Control": "no-store" } });
 
+    // New server-side session: random key in the (signed) cookie, only its hash in the database.
+    const sid = randomToken();
+    const { max } = SESSION_LIMITS[user.role];
+    await insertSession(user.id, sha256(sid), deviceLabel(req.headers.get("user-agent")), max);
+
     const res = NextResponse.json({ status: "ok" }, { headers: { "Cache-Control": "no-store" } });
-    res.cookies.set(COOKIE, await createSession({ uid: user.id, role: user.role }), {
+    res.cookies.set(COOKIE, await createSession({ uid: user.id, role: user.role, sid }, max), {
       httpOnly: true,
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",
       path: "/",
-      maxAge: SESSION_MAX_AGE,
+      maxAge: max,
     });
     res.cookies.set(LOGIN_COOKIE, "", { httpOnly: true, path: "/api/login", maxAge: 0 });
     return res;

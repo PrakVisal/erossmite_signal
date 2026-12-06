@@ -21,3 +21,26 @@ export const fmtTime = (iso: string) =>
 
 export const ageLabel = (sec: number) =>
   sec < 60 ? `${Math.round(sec)}s` : sec < 3600 ? `${Math.round(sec / 60)}m` : `${Math.round(sec / 3600)}h`;
+
+/** Short device label from a User-Agent ("Chrome on Windows"). Only this label is stored, not the raw string. */
+export function deviceLabel(ua: string | null): string {
+  if (!ua) return "Unknown device";
+  const browser =
+    /Telegram/i.test(ua) ? "Telegram browser"
+    : /Edg\//.test(ua) ? "Edge"
+    : /OPR\/|Opera/.test(ua) ? "Opera"
+    : /Brave/i.test(ua) ? "Brave"
+    : /Firefox\//.test(ua) ? "Firefox"
+    : /Chrome\/|CriOS\//.test(ua) ? "Chrome"
+    : /Safari\//.test(ua) ? "Safari"
+    : "Browser";
+  const os =
+    /Android/.test(ua) ? "Android"
+    : /iPhone/.test(ua) ? "iPhone"
+    : /iPad/.test(ua) ? "iPad"
+    : /Windows/.test(ua) ? "Windows"
+    : /Mac OS X|Macintosh/.test(ua) ? "Mac"
+    : /Linux/.test(ua) ? "Linux"
+    : "unknown OS";
+  return `${browser} on ${os}`;
+}

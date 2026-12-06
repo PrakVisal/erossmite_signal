@@ -1,25 +1,34 @@
 // Node-only (route handlers, server components). Do not import from middleware.
 import { cookies } from "next/headers";
-import { COOKIE, verifySession } from "./auth";
-import { fail } from "./secure";
-import { getUserAccess } from "./store";
+import { COOKIE, SESSION_LIMITS, verifySession, type Session } from "./auth";
+import { fail, sha256 } from "./secure";
+import { getSessionAccess, touchSession } from "./store";
 import type { Role } from "./types";
 
 export interface CurrentUser {
   uid: string;
   role: Role; // from the database, not from the cookie
+  sessionHash: string; // sha256 of the cookie's session key = sessions.token_hash
+}
+
+const idleLimits: Record<Role, number> = { admin: SESSION_LIMITS.admin.idle, viewer: SESSION_LIMITS.viewer.idle };
+
+/** Checks a session against the database (exists, not expired or idle too long, user active). */
+export async function checkSession(s: Pick<Session, "uid" | "sid">): Promise<CurrentUser | null> {
+  const sessionHash = sha256(s.sid);
+  const row = await getSessionAccess(sessionHash, s.uid, idleLimits);
+  if (!row) return null;
+  if (row.stale) await touchSession(row.id).catch(() => undefined); // sliding idle timeout
+  return { uid: s.uid, role: row.role, sessionHash };
 }
 
 /**
- * The cookie proves who the user is; the database decides what they may do *now*.
- * Returns null when there is no valid session, the user was deleted, or deactivated.
+ * The cookie proves which session this is; the database decides whether it is still valid *now*.
+ * Null when there is no valid cookie, the session was logged out / revoked / expired, or the user is inactive.
  */
 export async function currentUser(): Promise<CurrentUser | null> {
   const s = await verifySession((await cookies()).get(COOKIE)?.value);
-  if (!s) return null;
-  const row = await getUserAccess(s.uid);
-  if (!row || !row.active) return null;
-  return { uid: s.uid, role: row.role };
+  return s ? checkSession(s) : null;
 }
 
 /**
