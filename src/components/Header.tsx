@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { usePoll } from "@/hooks/usePoll";
@@ -33,6 +34,13 @@ export default function Header({ role }: { role: Role }) {
   const router = useRouter();
   const { data } = usePoll<StatusResponse>("/api/status", 5000);
   const st = botState(data);
+  const nav = useRef<HTMLElement>(null);
+
+  // On a phone the menu scrolls sideways: keep the current page's link in view.
+  useEffect(() => {
+    const el = nav.current?.querySelector<HTMLElement>("a.active");
+    el?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [path]);
   const hb = data?.heartbeat;
 
   async function logout() {
@@ -51,7 +59,7 @@ export default function Header({ role }: { role: Role }) {
           </span>
         </Link>
 
-        <nav className="nav">
+        <nav className="nav" ref={nav} aria-label="Main">
           {NAV.filter((n) => !n.admin || role === "admin").map((n) => (
             <Link
               key={n.href}
