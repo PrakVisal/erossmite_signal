@@ -12,7 +12,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <Header role={user.role} />
       <main className="page">{children}</main>
       <footer className="foot">
-        Rule-based signals for decision support, not financial advice. Trading with risk management.
+        Automated rule-based signals · not financial advice · results unproven
       </footer>
     </>
   );

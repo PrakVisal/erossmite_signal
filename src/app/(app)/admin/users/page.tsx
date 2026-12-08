@@ -55,7 +55,7 @@ function EmailCell({ u, disabled, onSave }: { u: AppUser; disabled: boolean; onS
     }}>
       <input type="email" autoFocus value={val} maxLength={254} placeholder="name@example.com" aria-invalid={bad}
         onChange={(e) => setVal(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setEditing(false)} />
-      <button className="btn gold sm" disabled={disabled || bad}>Save</button>
+      <button className="btn primary sm" disabled={disabled || bad}>Save</button>
       <button type="button" className="btn ghost sm" onClick={() => setEditing(false)}>Cancel</button>
     </form>
   );
@@ -196,7 +196,7 @@ export default function UsersPage() {
               onChange={(e) => setEmail(e.target.value)} />
             {badEmail && <span className="field-hint err-text">Not a valid email address</span>}
           </label>
-          <button className="btn gold" disabled={!validId || badEmail || busy !== null}>
+          <button className="btn primary" disabled={!validId || badEmail || busy !== null}>
             {busy === "add" ? "Adding…" : "Add viewer"}
           </button>
         </form>

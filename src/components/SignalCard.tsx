@@ -14,8 +14,9 @@ export default function SignalCard({
   s, active, onSelect,
 }: { s: Signal; active: boolean; onSelect: (id: string) => void }) {
   const side = s.side.toLowerCase();
+  const closed = s.r_result !== null && s.status !== "open";
   return (
-    <button className={`sig ${side} ${active ? "active" : ""}`} onClick={() => onSelect(s.id)}>
+    <button className={`sig ${side} ${active ? "active" : ""}`} aria-pressed={active} onClick={() => onSelect(s.id)}>
       <div className="sig-top">
         <span className={`side ${side}`}>{s.side}</span>
         <span className={`badge ${s.mode}`}>{MODE_LABEL[s.mode]} · {s.entry_tf}</span>
@@ -23,8 +24,8 @@ export default function SignalCard({
       </div>
       <div className="sig-levels mono">
         <div><label>Entry</label><b>{fmtPrice(s.entry)}</b></div>
-        <div><label>SL</label><b className="neg">{fmtPrice(s.sl)}</b></div>
-        <div><label>TP</label><b className="pos">{fmtPrice(s.tp)}</b></div>
+        <div><label>Stop loss</label><b className="neg">{fmtPrice(s.sl)}</b></div>
+        <div><label>Take profit</label><b className="pos">{fmtPrice(s.tp)}</b></div>
       </div>
       {s.zone_type && s.zone_low !== null && s.zone_high !== null && (
         <div className="sig-zone mono">
@@ -32,10 +33,11 @@ export default function SignalCard({
         </div>
       )}
       <div className="sig-foot">
-        <span>{timeAgo(s.created_at)}</span>
-        <span>R:R 1:{s.rr}</span>
-        {s.r_result !== null && s.status !== "open" && (
-          <span className={s.r_result > 0 ? "pos" : s.r_result < 0 ? "neg" : ""}>{fmtR(s.r_result)}</span>
+        <span>{timeAgo(s.created_at)} · R:R 1:{s.rr}</span>
+        {closed && (
+          <span className={`r mono ${(s.r_result as number) > 0 ? "pos" : (s.r_result as number) < 0 ? "neg" : ""}`}>
+            {fmtR(s.r_result)}
+          </span>
         )}
       </div>
     </button>

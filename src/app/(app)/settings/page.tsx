@@ -180,7 +180,7 @@ export default function SettingsPage() {
         </div>
         <div className="actions">
           <button className="btn ghost" disabled={!dirty || busy} onClick={() => setS(saved)}>Discard</button>
-          <button className="btn gold" disabled={!dirty || busy} onClick={save}>{busy ? "Saving…" : "Save changes"}</button>
+          <button className="btn primary" disabled={!dirty || busy} onClick={save}>{busy ? "Saving…" : "Save changes"}</button>
         </div>
       </div>
 

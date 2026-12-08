@@ -33,10 +33,11 @@ function EquityCurve({ signals }: { signals: Signal[] }) {
   const line = pts.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
   const up = pts[pts.length - 1] >= 0;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="curve" role="img" aria-label="Cumulative result in R">
-      <line x1={PX} x2={W - PX} y1={y(0)} y2={y(0)} stroke="#2a323c" strokeDasharray="4 4" />
-      <polyline points={line} fill="none" stroke={up ? "#2ebd85" : "#f6465d"} strokeWidth="2.5" strokeLinejoin="round" />
-      <text x={W - PX} y={Math.max(14, y(pts[pts.length - 1]) - 10)} textAnchor="end" fill={up ? "#2ebd85" : "#f6465d"} fontSize="15" fontWeight="600">
+    <svg viewBox={`0 0 ${W} ${H}`} className={`curve ${up ? "up" : "down"}`} role="img"
+      aria-label={`Cumulative result in R: ${fmtR(pts[pts.length - 1])} over ${closed.length} closed trades`}>
+      <line className="zero" x1={PX} x2={W - PX} y1={y(0)} y2={y(0)} strokeDasharray="4 4" />
+      <polyline className="line" points={line} />
+      <text x={W - PX} y={Math.max(14, y(pts[pts.length - 1]) - 10)} textAnchor="end">
         {fmtR(pts[pts.length - 1])}
       </text>
     </svg>
@@ -55,9 +56,9 @@ export default function HistoryPage() {
   return (
     <>
       <div className="toolbar">
-        <div className="tabs">
+        <div className="tabs" role="group" aria-label="Signal mode">
           {(["all", "swing", "scalping"] as ModeF[]).map((m) => (
-            <button key={m} className={`tab ${mode === m ? "active" : ""}`} onClick={() => setMode(m)}>
+            <button key={m} className={`tab ${mode === m ? "active" : ""}`} aria-pressed={mode === m} onClick={() => setMode(m)}>
               {m === "all" ? "All" : MODE_LABEL[m]}
             </button>
           ))}

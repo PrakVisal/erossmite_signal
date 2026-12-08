@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import BotPill from "@/components/BotStatus";
 import SignalCard, { MODE_LABEL } from "@/components/SignalCard";
 import SignalChart from "@/components/SignalChart";
 import StatsBar from "@/components/StatsBar";
@@ -8,7 +9,7 @@ import Toggle from "@/components/Toggle";
 import { useLive } from "@/hooks/useLive";
 import { usePoll } from "@/hooks/usePoll";
 import { ageLabel, fmtPrice } from "@/lib/format";
-import type { Candle, ChartZones, LiveQuote, Mode, Signal, Stats } from "@/lib/types";
+import type { Candle, ChartZones, LiveQuote, Mode, Signal, Stats, StatusResponse } from "@/lib/types";
 
 type Filter = "all" | Mode;
 const FILTERS: { id: Filter; label: string }[] = [
@@ -49,6 +50,7 @@ export default function Dashboard() {
   const [sound, setSound] = useState(false);
   const [showZones, setShowZones] = useState(true);
   const live = useLive();
+  const status = usePoll<StatusResponse>("/api/status", 5000); // bot status pill + fallback price
 
   useEffect(() => {
     try {
@@ -138,34 +140,30 @@ export default function Dashboard() {
   const quote: LiveQuote | null = liveFresh
     ? { bar: live.bars[tf] ?? null, time: live.time }
     : null;
+  // big price: the live tick while it is fresh, else the last price the bot reported
+  const price = (liveFresh ? live.bid : null) ?? status.data?.heartbeat?.bid ?? null;
+  const chartNote = liveFresh
+    ? "Live · chart time is broker server time"
+    : age === null
+    ? candles.data
+      ? "No candles yet. Start the Python bot."
+      : "Loading…"
+    : `Updated ${ageLabel(age)} ago · chart time is broker server time`;
 
   return (
     <>
-      <div className="toolbar">
-        <div className="tabs" role="tablist" aria-label="Signal mode">
-          {FILTERS.map((f) => (
-            <button
-              key={f.id}
-              role="tab"
-              aria-selected={filter === f.id}
-              className={`tab ${filter === f.id ? "active" : ""}`}
-              onClick={() => {
-                setFilter(f.id);
-                setSelId(null);
-              }}
-            >
-              {f.label}
-            </button>
-          ))}
+      <section className="price-row" aria-label="Live price and bot status">
+        <div>
+          <div className="sym">XAUUSD · GOLD</div>
+          <div className="big-price" title="Last price reported by the bot">
+            {price === null ? "–" : fmtPrice(price)}
+          </div>
         </div>
-        <button
-          className={`btn ghost sm ${sound ? "on" : ""}`}
-          onClick={toggleSound}
-          aria-pressed={sound}
-        >
-          {sound ? "🔔 Sound on" : "🔕 Sound off"}
-        </button>
-      </div>
+        <div className="price-side">
+          <BotPill status={status.data} />
+          <span className="muted">{chartNote}</span>
+        </div>
+      </section>
 
       <StatsBar stats={stats.data} />
 
@@ -173,136 +171,151 @@ export default function Dashboard() {
         <div className="banner err">Can’t load signals: {signals.error}</div>
       )}
 
-      <div className="grid-main">
-        <section className="panel">
-          <div className="panel-head">
-            <div>
-              <h2>XAUUSD · {tf}</h2>
-              <p className="muted small">
-                {liveFresh
-                  ? "Live · broker server time"
-                  : age === null
-                  ? candles.data
-                    ? "No candles yet. Start the Python bot."
-                    : "Loading…"
-                  : `Updated ${ageLabel(age)} ago · chart time is broker server time`}
-              </p>
-            </div>
-            <div className="chips">
-              {CHART_TFS.map((t) => (
-                <button
-                  key={t}
-                  className={`chip ${tf === t ? "active" : ""}`}
-                  onClick={() => setTfPick(t)}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
+      <section className="panel chart-card">
+        <div className="panel-head">
+          <h2>XAUUSD · {tf}</h2>
+          <div className="tabs" role="group" aria-label="Chart timeframe">
+            {CHART_TFS.map((t) => (
+              <button
+                key={t}
+                className={`tab ${tf === t ? "active" : ""}`}
+                aria-pressed={tf === t}
+                onClick={() => setTfPick(t)}
+              >
+                {t}
+              </button>
+            ))}
           </div>
+        </div>
 
-          <SignalChart
-            candles={candles.data?.candles ?? []}
-            signal={selected}
-            tf={tf}
-            live={quote}
-            zones={chartZones}
-          />
+        <SignalChart
+          candles={candles.data?.candles ?? []}
+          signal={selected}
+          tf={tf}
+          live={quote}
+          zones={chartZones}
+        />
 
-          {/* chart overlays: kept apart from the timeframe chips on purpose */}
-          <div className="chart-legend">
-            <label className="legend-switch">
-              <Toggle on={showZones} onChange={toggleZones} label="Show Order Block / FVG zones" />
-              <span>OB / FVG zones</span>
-            </label>
-            {showZones && (
-              <span className="muted small">
-                {candles.data?.zones
-                  ? `${chartZones.length} active · ${MODE_LABEL[zoneMode]} rules`
-                  : "waiting for the bot"}
-                <i className="swatch bull" /> bullish <i className="swatch bear" /> bearish · display only
-              </span>
-            )}
-          </div>
-
-          {selected && (
-            <div className="detail">
-              <div className="detail-title">
-                <span className={`side ${selected.side.toLowerCase()}`}>
-                  {selected.side}
-                </span>
-                <span className={`badge ${selected.mode}`}>
-                  {MODE_LABEL[selected.mode]}
-                </span>
-                <span className="muted small">
-                  {selected.entry_tf} entry · {selected.trend_tf} trend
-                </span>
-                <button className="btn ghost sm detail-close" onClick={closeSignal}
-                  aria-label="Close signal: hide Entry, SL and TP on the chart">
-                  ✕ Close
-                </button>
-              </div>
-              <div className="detail-grid mono">
-                <div>
-                  <label>Entry</label>
-                  <b>{fmtPrice(selected.entry)}</b>
-                </div>
-                <div>
-                  <label>Stop loss</label>
-                  <b className="neg">{fmtPrice(selected.sl)}</b>
-                </div>
-                <div>
-                  <label>Take profit</label>
-                  <b className="pos">{fmtPrice(selected.tp)}</b>
-                </div>
-                <div>
-                  <label>Risk / Reward</label>
-                  <b>
-                    ${risk.toFixed(2)} / ${reward.toFixed(2)}
-                  </b>
-                </div>
-                <div>
-                  <label>RSI / ATR</label>
-                  <b>
-                    {selected.rsi ?? "–"} / {selected.atr ?? "–"}
-                  </b>
-                </div>
-              </div>
-            </div>
+        {/* chart overlays: kept apart from the timeframe control on purpose */}
+        <div className="chart-legend">
+          <label className="legend-switch">
+            <Toggle on={showZones} onChange={toggleZones} label="Show Order Block / FVG zones" />
+            <span>OB / FVG zones</span>
+          </label>
+          {showZones && (
+            <span className="muted small">
+              {candles.data?.zones
+                ? `${chartZones.length} active · ${MODE_LABEL[zoneMode]} rules`
+                : "waiting for the bot"}
+              <i className="swatch bull" /> bullish <i className="swatch bear" /> bearish · display only
+            </span>
           )}
-        </section>
+        </div>
 
-        <section className="panel feed">
-          <div className="panel-head">
+        {selected && (
+          <div className="detail">
+            <div className="detail-title">
+              <span className={`side ${selected.side.toLowerCase()}`}>
+                {selected.side}
+              </span>
+              <span className={`badge ${selected.mode}`}>
+                {MODE_LABEL[selected.mode]}
+              </span>
+              <span className="muted small">
+                {selected.entry_tf} entry · {selected.trend_tf} trend
+              </span>
+              <button className="btn sm detail-close" onClick={closeSignal}
+                aria-label="Close signal: hide Entry, SL and TP on the chart">
+                ✕ Close
+              </button>
+            </div>
+            <div className="detail-grid mono">
+              <div>
+                <label>Entry</label>
+                <b>{fmtPrice(selected.entry)}</b>
+              </div>
+              <div>
+                <label>Stop loss</label>
+                <b className="neg">{fmtPrice(selected.sl)}</b>
+              </div>
+              <div>
+                <label>Take profit</label>
+                <b className="pos">{fmtPrice(selected.tp)}</b>
+              </div>
+              <div>
+                <label>Risk / Reward</label>
+                <b>
+                  ${risk.toFixed(2)} / ${reward.toFixed(2)}
+                </b>
+              </div>
+              <div>
+                <label>RSI / ATR</label>
+                <b>
+                  {selected.rsi ?? "–"} / {selected.atr ?? "–"}
+                </b>
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section className="feed" aria-label="Signals">
+        <div className="section-head">
+          <div>
             <h2>Signals</h2>
             <span className="muted small">{list.length} shown</span>
           </div>
-          {signals.data && list.length === 0 && (
-            <div className="empty">
-              <b>Waiting for the first signal</b>
-              <p>
-                The bot checks every closed candle during the London + New York
-                session. Signals appear here the moment a rule fires.
-              </p>
+          <div className="section-tools">
+            <div className="tabs" role="group" aria-label="Signal mode">
+              {FILTERS.map((f) => (
+                <button
+                  key={f.id}
+                  aria-pressed={filter === f.id}
+                  className={`tab ${filter === f.id ? "active" : ""}`}
+                  onClick={() => {
+                    setFilter(f.id);
+                    setSelId(null);
+                  }}
+                >
+                  {f.label}
+                </button>
+              ))}
             </div>
-          )}
-          {!signals.data && !signals.error && (
-            <div className="empty">
-              <p>Loading…</p>
-            </div>
-          )}
-          <div className="feed-list">
-            {list.map((s) => (
-              <SignalCard
-                key={s.id}
-                s={s}
-                active={selected?.id === s.id}
-                onSelect={pickSignal}
-              />
-            ))}
+            <button
+              className={`btn sm ${sound ? "on" : ""}`}
+              onClick={toggleSound}
+              aria-pressed={sound}
+            >
+              {sound ? "🔔 Sound on" : "🔕 Sound off"}
+            </button>
           </div>
-        </section>
-      </div>
+        </div>
+
+        {signals.data && list.length === 0 && (
+          <div className="panel empty">
+            <b>Waiting for the first signal</b>
+            <p>
+              The bot checks every closed candle during the London + New York
+              session. Signals appear here the moment a rule fires.
+            </p>
+          </div>
+        )}
+        {!signals.data && !signals.error && (
+          <div className="panel empty">
+            <p>Loading…</p>
+          </div>
+        )}
+        <div className="feed-list">
+          {list.map((s) => (
+            <SignalCard
+              key={s.id}
+              s={s}
+              active={selected?.id === s.id}
+              onSelect={pickSignal}
+            />
+          ))}
+        </div>
+      </section>
     </>
   );
 }

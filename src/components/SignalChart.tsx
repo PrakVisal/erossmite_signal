@@ -5,16 +5,21 @@ import type { IChartApi, IPriceLine, ISeriesApi, LineData, UTCTimestamp } from "
 import { ema } from "@/lib/indicators";
 import type { Candle, ChartZone, LiveQuote, Signal } from "@/lib/types";
 
-const GREEN = "#2ebd85";
-const RED = "#f6465d";
-const GOLD = "#e8b84a";
-const BLUE = "#5b9cf5";
-const ZONE_LINE = "rgba(232, 184, 74, 0.55)";
-const ZONE_FILL = "rgba(232, 184, 74, 0.14)";
-const BULL_LINE = "rgba(46, 189, 133, 0.55)";
-const BULL_FILL = "rgba(46, 189, 133, 0.10)";
-const BEAR_LINE = "rgba(246, 70, 93, 0.55)";
-const BEAR_FILL = "rgba(246, 70, 93, 0.10)";
+/** Chart colours come from the design tokens in globals.css (:root), so the palette lives in one place. */
+function readTheme() {
+  const css = getComputedStyle(document.documentElement);
+  const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+  return {
+    bg: v("--bg", "#0A0D16"), text: v("--text", "#E9ECF6"), axis: v("--axis", "#8890A8"), grid: v("--grid", "#141A2B"),
+    buy: v("--buy", "#4ADE80"), sell: v("--sell", "#FB7185"), accent: v("--accent", "#8EA2FF"),
+    emaFast: v("--ema-fast", "#FCD34D"), emaSlow: v("--ema-slow", "#8EA2FF"),
+    zoneSelFill: v("--zone-sel-fill", "rgba(142,162,255,.16)"),
+    bullFill: v("--zone-bull-fill", "rgba(74,222,128,.14)"), bearFill: v("--zone-bear-fill", "rgba(251,113,133,.14)"),
+    bullLine: v("--zone-bull-line", "rgba(74,222,128,.55)"), bearLine: v("--zone-bear-line", "rgba(251,113,133,.55)"),
+    mono: v("--font-mono", "") ? `${v("--font-mono", "")}, ui-monospace, monospace` : "ui-monospace, monospace",
+  };
+}
+type Theme = ReturnType<typeof readTheme>;
 const NO_ZONES: ChartZone[] = [];
 const TF_SEC: Record<string, number> = { M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400 };
 
@@ -58,6 +63,7 @@ export default function SignalChart({
   const priceLines = useRef<IPriceLine[]>([]);
   const loadedTf = useRef("");
   const lastTime = useRef(0); // newest bar time currently in the series
+  const theme = useRef<Theme | null>(null);
   const [ready, setReady] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
@@ -69,23 +75,28 @@ export default function SignalChart({
     (async () => {
       const lw = await import("lightweight-charts");
       if (disposed || !box.current) return;
+      const T = (theme.current = readTheme());
+      const cross = { color: "rgba(163, 171, 194, .35)", labelBackgroundColor: "#1B2236" };
       const c = lw.createChart(box.current, {
         autoSize: true,
-        layout: { background: { type: lw.ColorType.Solid, color: "transparent" }, textColor: "#8b95a1", fontSize: 12 },
-        grid: { vertLines: { color: "#161c22" }, horzLines: { color: "#161c22" } },
-        rightPriceScale: { borderColor: "#222a33" },
-        timeScale: { borderColor: "#222a33", timeVisible: true, secondsVisible: false, rightOffset: 6 },
-        crosshair: { mode: lw.CrosshairMode.Normal },
+        // transparent over the plot background (.chart-stage); axis text 11px DM Mono
+        layout: { background: { type: lw.ColorType.Solid, color: "transparent" }, textColor: T.axis, fontSize: 11, fontFamily: T.mono },
+        grid: { vertLines: { color: T.grid }, horzLines: { color: T.grid } },
+        rightPriceScale: { borderColor: T.grid },
+        timeScale: { borderColor: T.grid, timeVisible: true, secondsVisible: false, rightOffset: 6 },
+        crosshair: { mode: lw.CrosshairMode.Normal, vertLine: cross, horzLine: cross },
       });
       candleSeries.current = c.addCandlestickSeries({
-        upColor: GREEN, downColor: RED, wickUpColor: GREEN, wickDownColor: RED, borderVisible: false,
+        upColor: T.buy, downColor: T.sell, wickUpColor: T.buy, wickDownColor: T.sell,
+        borderUpColor: T.buy, borderDownColor: T.sell,
       });
-      emaA.current = c.addLineSeries({ color: GOLD, lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
-      emaB.current = c.addLineSeries({ color: BLUE, lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
+      // lightweight-charts line widths are whole pixels (1-4): 2 is the closest to the 1.6px in the design
+      emaA.current = c.addLineSeries({ color: T.emaFast, lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
+      emaB.current = c.addLineSeries({ color: T.emaSlow, lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
       // zone band: line at the zone top, filled down to the base value (= zone bottom)
       zoneBand.current = c.addBaselineSeries({
         baseValue: { type: "price", price: 0 },
-        topLineColor: ZONE_LINE, topFillColor1: ZONE_FILL, topFillColor2: ZONE_FILL,
+        topLineColor: T.accent, topFillColor1: T.zoneSelFill, topFillColor2: T.zoneSelFill,
         bottomLineColor: "transparent", bottomFillColor1: "transparent", bottomFillColor2: "transparent",
         lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
         autoscaleInfoProvider: () => null,
@@ -154,8 +165,10 @@ export default function SignalChart({
     const from = signal.bar_time - 12 * (TF_SEC[tf] ?? 300);
     z.applyOptions({ baseValue: { type: "price", price: zLow } });
     z.setData(data.filter((k) => k[0] >= from).map((k) => ({ time: k[0] as UTCTimestamp, value: zHigh })));
+    const T = theme.current;
     zoneLabel.current = z.createPriceLine({
-      price: zHigh, color: ZONE_LINE, lineVisible: false, axisLabelVisible: true, title: signal.zone_type ?? "ZONE",
+      price: zHigh, color: T?.accent ?? "", lineVisible: false, axisLabelVisible: true, title: signal.zone_type ?? "ZONE",
+      axisLabelColor: T?.accent, axisLabelTextColor: T?.bg,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, signal?.id, zLow, zHigh, tf, lastBar]);
@@ -165,20 +178,23 @@ export default function SignalChart({
   const zonesKey = JSON.stringify(zones);
   useEffect(() => {
     const c = chart.current;
-    if (!ready || !c) return;
+    const T = theme.current;
+    if (!ready || !c || !T) return;
     liveZones.current.forEach((z) => c.removeSeries(z.series));
     liveZones.current = zones.map((zone) => {
       const bull = zone[1] === 1;
+      const lineColor = bull ? T.bullLine : T.bearLine;
+      const fill = bull ? T.bullFill : T.bearFill;
       const series = c.addBaselineSeries({
         baseValue: { type: "price", price: zone[2] },
-        topLineColor: bull ? BULL_LINE : BEAR_LINE, topFillColor1: bull ? BULL_FILL : BEAR_FILL,
-        topFillColor2: bull ? BULL_FILL : BEAR_FILL,
+        topLineColor: lineColor, topFillColor1: fill, topFillColor2: fill,
         bottomLineColor: "transparent", bottomFillColor1: "transparent", bottomFillColor2: "transparent",
         lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
         autoscaleInfoProvider: () => null, // a far-away zone must not squash the candles
       });
       series.createPriceLine({
-        price: zone[3], color: bull ? BULL_LINE : BEAR_LINE, lineVisible: false, axisLabelVisible: true, title: zone[0],
+        price: zone[3], color: lineColor, lineVisible: false, axisLabelVisible: true, title: zone[0],
+        axisLabelColor: bull ? T.buy : T.sell, axisLabelTextColor: T.bg,
       });
       return { series, zone };
     });
@@ -209,19 +225,24 @@ export default function SignalChart({
   useEffect(() => {
     const s = candleSeries.current;
     const c = chart.current;
-    if (!ready || !s || !c) return;
+    const T = theme.current;
+    if (!ready || !s || !c || !T) return;
 
     priceLines.current.forEach((l) => s.removePriceLine(l));
     priceLines.current = [];
     s.setMarkers([]);
 
     if (signal) {
-      const line = (price: number, color: string, title: string) =>
-        s.createPriceLine({ price, color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title });
+      // lineStyle: 1 = dotted, 2 = dashed. Axis tags: dark text on the line colour.
+      const line = (price: number, color: string, title: string, lineStyle: 1 | 2) =>
+        s.createPriceLine({
+          price, color, lineWidth: 1, lineStyle, axisLabelVisible: true, title,
+          axisLabelColor: color, axisLabelTextColor: T.bg,
+        });
       priceLines.current = [
-        line(signal.entry, "#c9d1d9", "ENTRY"),
-        line(signal.sl, RED, "SL"),
-        line(signal.tp, GREEN, "TP"),
+        line(signal.entry, T.text, "ENTRY", 1),
+        line(signal.sl, T.sell, "SL", 2),
+        line(signal.tp, T.buy, "TP", 2),
       ];
       if (candles.some((k) => k[0] === signal.bar_time)) {
         const buy = signal.side === "BUY";
@@ -229,7 +250,7 @@ export default function SignalChart({
           time: signal.bar_time as UTCTimestamp,
           position: buy ? "belowBar" : "aboveBar",
           shape: buy ? "arrowUp" : "arrowDown",
-          color: buy ? GREEN : RED,
+          color: buy ? T.buy : T.sell,
           text: signal.side,
         }]);
       }
@@ -248,8 +269,17 @@ export default function SignalChart({
     if (left >= 0 && left <= tfSec) countdown = fmtClock(left);
   }
 
+  // text alternative for the canvas
+  const last = data.length ? data[data.length - 1][4] : null;
+  const alt = [
+    `XAUUSD ${tf} candlestick chart.`,
+    last === null ? "No candles yet." : `Last close ${last.toFixed(2)}.`,
+    signal ? `Selected ${signal.side} signal: entry ${signal.entry.toFixed(2)}, stop loss ${signal.sl.toFixed(2)}, take profit ${signal.tp.toFixed(2)}.` : "",
+    zones.length ? `${zones.length} Order Block / FVG zones shown.` : "",
+  ].filter(Boolean).join(" ");
+
   return (
-    <div className="chart-stage">
+    <div className="chart-stage" role="img" aria-label={alt}>
       <div ref={box} className="chart-box" />
       {countdown && (
         <div className="candle-timer mono" title={`Time left until the next ${tf} candle`}>

@@ -9,11 +9,11 @@ const ACTIONS: Record<string, { label: string; cls: string }> = {
   "user.delete": { label: "Deleted user", cls: "bad" },
   "user.activate": { label: "Reactivated", cls: "ok" },
   "user.deactivate": { label: "Deactivated", cls: "bad" },
-  "user.role": { label: "Changed role", cls: "gold" },
+  "user.role": { label: "Changed role", cls: "accent" },
   "user.email": { label: "Changed email", cls: "" },
   "session.revoke": { label: "Logged out a device", cls: "" },
   "session.revoke_all": { label: "Logged out everywhere", cls: "bad" },
-  "settings.update": { label: "Changed settings", cls: "gold" },
+  "settings.update": { label: "Changed settings", cls: "accent" },
 };
 type Group = "all" | "login" | "user" | "session" | "settings";
 

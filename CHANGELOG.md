@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-08
+- New **Midnight** look on every page (dashboard, History, Settings, Users, Activity, login): dark navy background with a slow animated glow and grid (off when the device asks for reduced motion), glass cards, DM Sans / DM Mono fonts, periwinkle accent. Visual change only: same data, controls, settings and API.
+- Dashboard layout: big live price and bot status on top, the four result cards, the chart card (timeframe tabs, zones switch, signal details), then signals as a grid of cards under the chart. Chart colours follow the theme; entry is a dotted line, SL / TP are dashed.
+- Footer now reads "Automated rule-based signals · not financial advice · results unproven".
+- Mobile menu: the five admin links fit on phones (the menu row scrolls sideways and keeps the current page in view).
+
 ## 2026-12-07
 - Multiple admins. `ADMIN_TELEGRAM_ID` is now the **Owner** (always admin, cannot be changed on the website). The Owner can **Make admin / Make viewer** on the Users page; a role change logs that user out on every device. Admins manage viewers and settings but cannot change other admins or the Owner; nobody can change their own role or status. Promoted admins are no longer reset to viewer when the server starts.
 - New **Activity** page (admins): logins, users added / deleted, role / status / email changes, device logouts, and every settings change with old → new value. Searchable, filter by type, "Load older". Kept 180 days. New table `audit_log` (created automatically).
