@@ -153,6 +153,25 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .big-price { font: 500 56px/1.05 var(--mono); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .price-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .price-side .muted { font-size: 12px; }
+.pill-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+
+/* killzones (display only): one colour per session, never the buy / sell colours */
+.kz-asia { --kz: #8EA2FF; } .kz-london { --kz: #FBBF24; } .kz-newyork { --kz: #38BDF8; } .kz-londonclose { --kz: #C084FC; }
+.pill.kz-pill.on { color: var(--kz); background: color-mix(in srgb, var(--kz) 12%, transparent); border-color: color-mix(in srgb, var(--kz) 35%, transparent); }
+.pill.kz-pill small { font-size: 12px; font-weight: 500; opacity: .85; }
+.kz-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.kz-card { background: var(--glass); border: 1px solid var(--glass-border); border-radius: var(--r-card); padding: 14px 16px; min-width: 0; }
+.kz-card.on { background: var(--glass-hover); border-color: color-mix(in srgb, var(--kz) 60%, transparent); }
+.kz-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.kz-name { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kz-name i { width: 8px; height: 8px; border-radius: 50%; background: var(--kz); flex: none; }
+.kz-status { font-size: 11px; font-weight: 600; border-radius: 999px; padding: 2px 9px; background: var(--track); color: var(--muted); flex: none; }
+.kz-card.on .kz-status { color: var(--kz); background: color-mix(in srgb, var(--kz) 14%, transparent); }
+.kz-time { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.kz-count { font-size: 20px; font-weight: 500; margin: 10px 0 8px; color: var(--muted); }
+.kz-card.on .kz-count { color: var(--text); }
+.kz-bar { height: 4px; border-radius: 4px; background: var(--track); overflow: hidden; }
+.kz-bar i { display: block; height: 100%; background: var(--kz); }
 
 /* ---------- segmented controls / chips ---------- */
 .tabs { display: inline-flex; gap: 2px; background: var(--track); border: 1px solid var(--glass-border); border-radius: 999px; padding: 4px; }
@@ -328,6 +347,7 @@ code { font-family: var(--mono); font-size: .92em; color: var(--accent-text); }
   .nav::-webkit-scrollbar { display: none; }
   .cards-2 { grid-template-columns: minmax(0, 1fr); }
   .detail-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kz-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 }
 @media (max-width: 640px) {
   .topbar-in { padding: 16px 16px 0; }
@@ -347,6 +367,9 @@ code { font-family: var(--mono); font-size: .92em; color: var(--accent-text); }
   /* price row stacks */
   .price-row { flex-direction: column; align-items: flex-start; }
   .price-side { align-items: flex-start; }
+  .pill-row { justify-content: flex-start; }
+  .kz-card { padding: 12px 14px; }
+  .kz-count { font-size: 17px; margin: 8px 0; }
   .big-price { font-size: 44px; }
   /* KPI cards: 2 per row, then 1 */
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }

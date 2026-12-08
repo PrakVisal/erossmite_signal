@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import BotPill from "@/components/BotStatus";
+import { KillzoneCards, KillzoneNext, KillzonePill, useKillzones } from "@/components/Killzones";
 import SignalCard, { MODE_LABEL } from "@/components/SignalCard";
 import SignalChart from "@/components/SignalChart";
 import StatsBar from "@/components/StatsBar";
@@ -142,6 +143,7 @@ export default function Dashboard() {
     : null;
   // big price: the live tick while it is fresh, else the last price the bot reported
   const price = (liveFresh ? live.bid : null) ?? status.data?.heartbeat?.bid ?? null;
+  const kz = useKillzones();
   const chartNote = liveFresh
     ? "Live · chart time is broker server time"
     : age === null
@@ -160,12 +162,18 @@ export default function Dashboard() {
           </div>
         </div>
         <div className="price-side">
-          <BotPill status={status.data} />
+          <div className="pill-row">
+            <KillzonePill kz={kz} />
+            <BotPill status={status.data} />
+          </div>
+          <KillzoneNext kz={kz} />
           <span className="muted">{chartNote}</span>
         </div>
       </section>
 
       <StatsBar stats={stats.data} />
+
+      <KillzoneCards kz={kz} />
 
       {signals.error && (
         <div className="banner err">Can’t load signals: {signals.error}</div>

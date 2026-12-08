@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-08
+- Dashboard: **killzones** (display only, they do not change signals). A pill beside the bot status shows the running killzone and the time left, with the next one underneath. Four cards under the result cards show Asia, London, New York and London close with their hours in your own time zone, status (Active / Next / Later), countdown and progress. Hours are set in New York time in `src/lib/killzones.ts`; weekends are skipped.
 - New **Midnight** look on every page (dashboard, History, Settings, Users, Activity, login): dark navy background with a slow animated glow and grid (off when the device asks for reduced motion), glass cards, DM Sans / DM Mono fonts, periwinkle accent. Visual change only: same data, controls, settings and API.
 - Dashboard layout: big live price and bot status on top, the four result cards, the chart card (timeframe tabs, zones switch, signal details), then signals as a grid of cards under the chart. Chart colours follow the theme; entry is a dotted line, SL / TP are dashed.
 - Footer now reads "Automated rule-based signals · not financial advice · results unproven".
