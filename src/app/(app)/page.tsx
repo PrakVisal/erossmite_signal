@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import BotPill from "@/components/BotStatus";
 import { CommunityCard } from "@/components/Community";
 import { KillzoneCards, KillzoneNext, KillzonePill, useKillzones } from "@/components/Killzones";
+import Pager from "@/components/Pager";
 import SignalCard, { MODE_LABEL } from "@/components/SignalCard";
 import SignalChart from "@/components/SignalChart";
 import StatsBar from "@/components/StatsBar";
@@ -20,6 +21,7 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "scalping", label: "Scalping" },
 ];
 const CHART_TFS = ["M1", "M5", "M15", "H1"];
+const PAGE_SIZE = 8; // signal cards per page: two rows of four on a desktop
 const NONE = "__none__"; // selection closed by the user
 const LIVE_STALE_SEC = 10; // older than this = the bot stopped pushing live prices
 
@@ -51,6 +53,11 @@ export default function Dashboard() {
   const [tfPick, setTfPick] = useState<string | null>(null);
   const [sound, setSound] = useState(false);
   const [showZones, setShowZones] = useState(true);
+  const [page, setPage] = useState(1);
+  const [fresh, setFresh] = useState(0); // signals that arrived while an older page is open
+  const [picked, setPicked] = useState<Signal | null>(null); // the picked signal, kept when its page is left
+  const newest = useRef<Signal | null>(null);
+  const feed = useRef<HTMLElement>(null);
   const live = useLive();
   const status = usePoll<StatusResponse>("/api/status", 5000); // bot status pill + fallback price
 
@@ -72,10 +79,12 @@ export default function Dashboard() {
     }
   }
 
+  // One page of signals at a time. The newest page refreshes every 5 s, older pages (which rarely change) every 15 s.
   const modeQ = filter === "all" ? "" : `&mode=${filter}`;
-  const signals = usePoll<{ signals: Signal[] }>(
-    `/api/signals?limit=40${modeQ}`,
-    5000,
+  const signals = usePoll<{ signals: Signal[]; total: number }>(
+    `/api/signals?limit=${PAGE_SIZE}&offset=${(page - 1) * PAGE_SIZE}${modeQ}`,
+    page === 1 ? 5000 : 15000,
+    { keep: true }, // keep the cards on screen while the next page loads (no flash)
   );
   const stats = usePoll<Stats>(
     `/api/stats${filter === "all" ? "" : `?mode=${filter}`}`,
@@ -83,7 +92,17 @@ export default function Dashboard() {
   );
 
   const list = signals.data?.signals ?? [];
-  const selected = selId === NONE ? null : list.find((s) => s.id === selId) ?? list[0] ?? null;
+  const total = signals.data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const first = total === 0 ? 0 : Math.min(total, (page - 1) * PAGE_SIZE + 1);
+  // The chart keeps its signal while you page: a picked signal stays picked, and "auto" stays on the newest signal.
+  if (page === 1 && !signals.loading && list[0]) newest.current = list[0];
+  const selected =
+    selId === NONE
+      ? null
+      : selId
+      ? list.find((s) => s.id === selId) ?? (picked?.id === selId ? picked : null)
+      : (page === 1 ? list[0] : newest.current) ?? null;
   const tf = tfPick ?? selected?.entry_tf ?? "M5";
   const candles = usePoll<{ candles: Candle[]; age_sec: number | null; zones: ChartZones | null }>(
     `/api/candles?tf=${tf}`,
@@ -94,22 +113,37 @@ export default function Dashboard() {
   const chartZones = showZones ? candles.data?.zones?.[zoneMode] ?? [] : [];
 
   // sound alert when a new signal shows up
-  const seen = useRef<{ filter: Filter | null; id: string | null }>({
-    filter: null,
-    id: null,
-  });
+  // (a new signal = the total grew; this also works while an older page is open)
+  const seen = useRef<{ filter: Filter | null; total: number }>({ filter: null, total: 0 });
   useEffect(() => {
-    if (!signals.data) return;
-    const top = signals.data.signals[0] ?? null;
+    if (!signals.data || signals.loading) return;
+    const now = signals.data.total;
     if (seen.current.filter !== filter) {
-      seen.current = { filter, id: top?.id ?? null };
+      seen.current = { filter, total: now };
       return;
     }
-    if (top && top.id !== seen.current.id) {
-      seen.current.id = top.id;
+    const added = now - seen.current.total;
+    seen.current.total = now;
+    if (added > 0) {
       if (sound) beep();
+      if (page > 1) setFresh((n) => n + added);
     }
-  }, [signals.data, filter, sound]);
+  }, [signals.data, signals.loading, filter, sound, page]);
+
+  // the last page can disappear (e.g. another mode has fewer signals): step back onto the last real page
+  useEffect(() => {
+    if (signals.data && !signals.loading && page > pages) setPage(pages);
+  }, [signals.data, signals.loading, page, pages]);
+
+  function goPage(next: number) {
+    const to = Math.min(pages, Math.max(1, next));
+    if (to === page) return;
+    setPage(to);
+    if (to === 1) setFresh(0);
+    // the pager sits under the cards: bring the top of the list back into view
+    const el = feed.current;
+    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: "start" });
+  }
 
   function toggleSound() {
     const next = !sound;
@@ -125,6 +159,7 @@ export default function Dashboard() {
   function pickSignal(id: string) {
     if (id === selected?.id) return closeSignal(); // click the open card again = close it
     setSelId(id);
+    setPicked(list.find((s) => s.id === id) ?? null);
     setTfPick(null); // follow the signal's own timeframe
   }
 
@@ -268,11 +303,18 @@ export default function Dashboard() {
         )}
       </section>
 
-      <section className="feed" aria-label="Signals">
+      <section className="feed" aria-label="Signals" ref={feed}>
         <div className="section-head">
           <div>
             <h2>Signals</h2>
-            <span className="muted small">{list.length} shown</span>
+            <span className="muted small" aria-live="polite">
+              {total === 0 ? "0 signals" : `${first}–${first + list.length - 1} of ${total}`}
+            </span>
+            {fresh > 0 && page > 1 && (
+              <button className="btn sm new-chip" onClick={() => goPage(1)}>
+                ↑ {fresh} new {fresh === 1 ? "signal" : "signals"}
+              </button>
+            )}
           </div>
           <div className="section-tools">
             <div className="tabs" role="group" aria-label="Signal mode">
@@ -284,6 +326,8 @@ export default function Dashboard() {
                   onClick={() => {
                     setFilter(f.id);
                     setSelId(null);
+                    setPage(1);
+                    setFresh(0);
                   }}
                 >
                   {f.label}
@@ -300,7 +344,7 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {signals.data && list.length === 0 && (
+        {signals.data && !signals.loading && total === 0 && (
           <div className="panel empty">
             <b>Waiting for the first signal</b>
             <p>
@@ -314,7 +358,7 @@ export default function Dashboard() {
             <p>Loading…</p>
           </div>
         )}
-        <div className="feed-list">
+        <div className={`feed-list${signals.loading && signals.data ? " busy" : ""}`} aria-busy={signals.loading}>
           {list.map((s) => (
             <SignalCard
               key={s.id}
@@ -324,6 +368,7 @@ export default function Dashboard() {
             />
           ))}
         </div>
+        <Pager page={page} pages={pages} onPage={goPage} label="Signal pages" />
       </section>
 
       <CommunityCard />

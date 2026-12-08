@@ -64,7 +64,8 @@ export async function getLive(symbol = SYMBOL): Promise<LiveTick | null> {
 }
 
 // ----------------------------------------------------------------- signals
-export async function listSignals(opts: { mode?: Mode; status?: SignalStatus; limit: number }): Promise<Signal[]> {
+/** WHERE clause + params shared by the signal list and its count (values always go through $n params). */
+function signalFilter(opts: { mode?: Mode; status?: SignalStatus }): { where: string; params: unknown[] } {
   const where: string[] = [];
   const params: unknown[] = [];
   if (opts.mode) {
@@ -75,12 +76,25 @@ export async function listSignals(opts: { mode?: Mode; status?: SignalStatus; li
     params.push(opts.status);
     where.push(`status = $${params.length}`);
   }
-  params.push(opts.limit);
+  return { where: where.length ? "WHERE " + where.join(" AND ") : "", params };
+}
+
+export async function listSignals(opts: { mode?: Mode; status?: SignalStatus; limit: number; offset?: number }): Promise<Signal[]> {
+  const { where, params } = signalFilter(opts);
+  params.push(opts.limit, opts.offset ?? 0);
+  // id breaks ties, so the order (and with it every page) is stable
   return q<Signal>(
-    `SELECT ${SIGNAL_COLS} FROM signals ${where.length ? "WHERE " + where.join(" AND ") : ""}
-     ORDER BY created_at DESC LIMIT $${params.length}`,
+    `SELECT ${SIGNAL_COLS} FROM signals ${where}
+     ORDER BY created_at DESC, id DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
     params,
   );
+}
+
+/** How many signals match the filter (for the pager). */
+export async function countSignals(opts: { mode?: Mode; status?: SignalStatus }): Promise<number> {
+  const { where, params } = signalFilter(opts);
+  const rows = await q<{ n: number }>(`SELECT count(*)::int AS n FROM signals ${where}`, params);
+  return rows[0]?.n ?? 0;
 }
 
 export async function listOpenSignals(): Promise<Signal[]> {

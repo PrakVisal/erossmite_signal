@@ -2,10 +2,15 @@
 
 import { useEffect, useState } from "react";
 
-/** Fetches `url` now and then every `ms`. Pauses while the tab is hidden; sends you to /login on 401. */
-export function usePoll<T>(url: string | null, ms: number) {
+/**
+ * Fetches `url` now and then every `ms`. Pauses while the tab is hidden; sends you to /login on 401.
+ * `keep`: when the url changes, keep showing the old data until the new answer arrives (`loading` is true meanwhile).
+ */
+export function usePoll<T>(url: string | null, ms: number, opts?: { keep?: boolean }) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const keep = opts?.keep ?? false;
 
   useEffect(() => {
     if (!url) return;
@@ -25,21 +30,26 @@ export function usePoll<T>(url: string | null, ms: number) {
           if (alive) {
             setData(j as T);
             setError(null);
+            setLoading(false);
           }
         } catch (e) {
-          if (alive) setError(e instanceof Error ? e.message : "request failed");
+          if (alive) {
+            setError(e instanceof Error ? e.message : "request failed");
+            setLoading(false);
+          }
         }
       }
       if (alive) timer = setTimeout(tick, ms);
     };
 
-    setData(null);
+    if (!keep) setData(null);
+    setLoading(true);
     tick();
     return () => {
       alive = false;
       if (timer) clearTimeout(timer);
     };
-  }, [url, ms]);
+  }, [url, ms, keep]);
 
-  return { data, error };
+  return { data, error, loading };
 }
