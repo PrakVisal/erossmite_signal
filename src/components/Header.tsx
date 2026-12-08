@@ -15,7 +15,7 @@ const NAV: { href: string; label: string; admin?: boolean }[] = [
   { href: "/admin/activity", label: "Activity", admin: true },
 ];
 
-export default function Header({ role }: { role: Role }) {
+export default function Header({ role, members }: { role: Role; members?: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   // The dashboard shows the bot status in its own price row (and polls it there); other pages show it here.
@@ -58,6 +58,7 @@ export default function Header({ role }: { role: Role }) {
 
         <div className="topbar-right">
           {!onDashboard && <BotPill status={data} />}
+          {members}
           {role === "viewer" && <span className="pill" title="Read-only access">Viewer</span>}
           <button className="btn" onClick={logout}>
             Log out

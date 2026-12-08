@@ -193,6 +193,16 @@ export async function listUsers(): Promise<Omit<AdminUserRow, "owner">[]> {
   );
 }
 
+/** How many users can log in (active, admins included). Only the number leaves the server; null when the database is unreachable. */
+export async function countMembers(): Promise<number | null> {
+  try {
+    const rows = await q<{ n: number }>(`SELECT count(*)::int AS n FROM users WHERE active`);
+    return rows[0]?.n ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** True when another user already has this email (case-insensitive). */
 export async function emailTaken(email: string, exceptUserId?: string): Promise<boolean> {
   const rows = await q(

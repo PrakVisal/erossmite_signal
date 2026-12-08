@@ -1,6 +1,12 @@
+import MemberCount from "@/components/MemberCount";
 import TelegramLogin from "@/components/TelegramLogin";
+import { countMembers } from "@/lib/store";
 
-export default function LoginPage() {
+// The member count is public here on purpose (only the number). Cached 5 minutes, so visitors do not hit the database.
+export const revalidate = 300;
+
+export default async function LoginPage() {
+  const members = await countMembers();
   return (
     <div className="login-wrap">
       <div className="login-card">
@@ -9,6 +15,7 @@ export default function LoginPage() {
         <h1>ErosSmite Signals</h1>
         <p className="muted">Private dashboard. Sign in with your Telegram account.</p>
         <TelegramLogin />
+        <MemberCount count={members} className="login-members" suffix="already inside" />
         <p className="muted small">
           Access is by invitation. Don’t know your Telegram ID? Press Start in the login bot and it replies with it.
         </p>
