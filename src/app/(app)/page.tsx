@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import BotPill from "@/components/BotStatus";
+import { CommunityCard } from "@/components/Community";
 import { KillzoneCards, KillzoneNext, KillzonePill, useKillzones } from "@/components/Killzones";
 import SignalCard, { MODE_LABEL } from "@/components/SignalCard";
 import SignalChart from "@/components/SignalChart";
@@ -324,6 +325,8 @@ export default function Dashboard() {
           ))}
         </div>
       </section>
+
+      <CommunityCard />
     </>
   );
 }

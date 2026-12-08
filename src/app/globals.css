@@ -310,6 +310,22 @@ code { font-family: var(--mono); font-size: .92em; color: var(--accent-text); }
 .login-card h1 { font-size: 20px; font-weight: 700; }
 .pill.members b, .login-members b { color: var(--text); font-weight: 500; }
 .login-members { display: inline-flex; align-items: center; justify-content: center; gap: 7px; color: var(--muted); font-size: 13px; }
+/* community links: login buttons + dashboard card */
+.soc-telegram { --c: #2AABEE; } .soc-facebook { --c: #4C8DFF; } .soc-tiktok { --c: var(--text); }
+.soc-title { display: flex; align-items: center; gap: 12px; color: var(--axis); font-size: 12px; margin: 4px 0 12px; }
+.soc-title::before, .soc-title::after { content: ""; flex: 1; height: 1px; background: var(--divider); }
+.soc-btns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.soc-btn { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 6px; border: 1px solid var(--outline); border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--text); text-decoration: none; }
+.soc-btn svg, .comm-ic { color: var(--c); flex: none; }
+.soc-btn:hover, .comm-tile:hover { background: var(--glass-hover); border-color: var(--c); }
+.comm-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; margin-bottom: 14px; }
+.comm-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.comm-tile { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 14px 16px; background: var(--glass); border: 1px solid var(--glass-border); border-radius: var(--r-card); color: var(--text); text-decoration: none; }
+.comm-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 16%, transparent); }
+.comm-text { min-width: 0; }
+.comm-text b { display: block; font-size: 14px; font-weight: 600; }
+.comm-text small { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comm-go { margin-left: auto; color: var(--muted); font-size: 18px; }
 .login-logo { display: block; width: 74px; height: auto; margin: 0 auto 4px; }
 .btn.tg { background: #2aabee; border-color: #2aabee; color: #fff; text-align: center; padding: 11px 16px; font-size: 14px; }
 .btn.tg:hover:not(:disabled) { background: #229ed9; border-color: #229ed9; }
@@ -370,6 +386,8 @@ code { font-family: var(--mono); font-size: .92em; color: var(--accent-text); }
   .price-row { flex-direction: column; align-items: flex-start; }
   .price-side { align-items: flex-start; }
   .pill-row { justify-content: flex-start; }
+  .comm-grid { grid-template-columns: minmax(0, 1fr); }
+  .soc-btn { min-height: 44px; }
   .kz-card { padding: 12px 14px; }
   .kz-count { font-size: 17px; margin: 8px 0; }
   .big-price { font-size: 44px; }

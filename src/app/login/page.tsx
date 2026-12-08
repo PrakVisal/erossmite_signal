@@ -1,3 +1,4 @@
+import { CommunityButtons } from "@/components/Community";
 import MemberCount from "@/components/MemberCount";
 import TelegramLogin from "@/components/TelegramLogin";
 import { countMembers } from "@/lib/store";
@@ -19,6 +20,7 @@ export default async function LoginPage() {
         <p className="muted small">
           Access is by invitation. Don’t know your Telegram ID? Press Start in the login bot and it replies with it.
         </p>
+        <CommunityButtons />
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-09
+- ErosSmite Community links (Telegram group, Facebook page, TikTok): three buttons on the login page and a card at the bottom of the dashboard. They open in a new tab. Links are set in `src/lib/community.ts`.
 - Member count: a "N members" pill in the header on every page, and "N members already inside" on the login page. It counts active users (admins included, deactivated users not). On the login page the number is visible without logging in and refreshes every 5 minutes; no names or other user data are shown.
 
 ## 2026-12-08
