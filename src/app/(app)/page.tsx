@@ -9,6 +9,7 @@ import SignalCard, { MODE_LABEL } from "@/components/SignalCard";
 import SignalChart from "@/components/SignalChart";
 import StatsBar from "@/components/StatsBar";
 import Toggle from "@/components/Toggle";
+import { useFullscreen } from "@/hooks/useFullscreen";
 import { useLive } from "@/hooks/useLive";
 import { usePoll } from "@/hooks/usePoll";
 import { ageLabel, fmtPrice } from "@/lib/format";
@@ -58,6 +59,8 @@ export default function Dashboard() {
   const [picked, setPicked] = useState<Signal | null>(null); // the picked signal, kept when its page is left
   const newest = useRef<Signal | null>(null);
   const feed = useRef<HTMLElement>(null);
+  const chartCard = useRef<HTMLElement>(null);
+  const fs = useFullscreen(chartCard);
   const live = useLive();
   const status = usePoll<StatusResponse>("/api/status", 5000); // bot status pill + fallback price
 
@@ -215,20 +218,37 @@ export default function Dashboard() {
         <div className="banner err">Can’t load signals: {signals.error}</div>
       )}
 
-      <section className="panel chart-card">
+      <section className={`panel chart-card${fs.full ? " full" : ""}`} ref={chartCard}>
         <div className="panel-head">
           <h2>XAUUSD · {tf}</h2>
-          <div className="tabs" role="group" aria-label="Chart timeframe">
-            {CHART_TFS.map((t) => (
-              <button
-                key={t}
-                className={`tab ${tf === t ? "active" : ""}`}
-                aria-pressed={tf === t}
-                onClick={() => setTfPick(t)}
-              >
-                {t}
-              </button>
-            ))}
+          <div className="chart-tools">
+            <div className="tabs" role="group" aria-label="Chart timeframe">
+              {CHART_TFS.map((t) => (
+                <button
+                  key={t}
+                  className={`tab ${tf === t ? "active" : ""}`}
+                  aria-pressed={tf === t}
+                  onClick={() => setTfPick(t)}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+            <button
+              className={`btn sm fs-btn${fs.full ? " on" : ""}`}
+              onClick={fs.toggle}
+              aria-pressed={fs.full}
+              title={fs.full ? "Exit full screen (Esc)" : "Full screen"}
+            >
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                {fs.full ? (
+                  <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+                ) : (
+                  <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+                )}
+              </svg>
+              <span>{fs.full ? "Exit" : "Full screen"}</span>
+            </button>
           </div>
         </div>
 

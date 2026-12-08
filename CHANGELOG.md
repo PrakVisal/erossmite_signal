@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-09
+- Chart: a **Full screen** button beside the timeframe tabs. The chart card fills the whole display (timeframe tabs, zones switch and signal details stay available); press the button again or Esc to exit. Uses the browser's real full screen where it exists, and fills the page on iPhone.
 - Dashboard signals are now paged: 8 cards per page with Prev / page numbers / Next under the list ("1–8 of 57" in the heading; on phones "2 / 7"). The page loads 8 signals instead of 40 on every refresh; older pages refresh every 15 s, the newest every 5 s. Cards stay on screen (dimmed) while the next page loads. The chart keeps its signal when you change page. When a new signal arrives while you are on an older page, a "↑ 1 new signal" button takes you back to the newest; the sound alert still plays.
 - `/api/signals` accepts an optional `offset` and then also returns `total`. Its database errors no longer include details.
 - ErosSmite Community links (Telegram group, Facebook page, TikTok): three buttons on the login page and a card at the bottom of the dashboard. They open in a new tab. Links are set in `src/lib/community.ts`.

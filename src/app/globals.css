@@ -197,6 +197,22 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .chart-card { border-radius: var(--r-chart); padding: 22px; }
 .chart-stage { position: relative; background: var(--plot); border-radius: var(--r-plot); overflow: hidden; }
 .chart-box { height: 440px; width: 100%; }
+.chart-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fs-btn { display: inline-flex; align-items: center; gap: 6px; }
+/* full screen chart: the card covers the whole display and the plot takes all the height left over */
+.chart-card.full { position: fixed; inset: 0; z-index: 60; width: 100%; height: 100%; margin: 0; border: 0; border-radius: 0; background: var(--bg); backdrop-filter: none;
+  display: flex; flex-direction: column; overflow-y: auto; padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+.chart-card.full .panel-head { margin-bottom: 10px; align-items: center; }
+.chart-card.full .chart-stage { flex: 1 1 auto; min-height: 240px; }
+.chart-card.full .chart-box { position: absolute; inset: 0; height: auto; }
+.chart-card.full .chart-legend { margin-top: 10px; }
+.chart-card.full .detail { margin-top: 10px; padding-top: 10px; }
+.chart-card::backdrop { background: var(--bg); }
+/* short screens (a phone held sideways): give the height to the chart; Entry / SL / TP stay as lines on it */
+@media (max-height: 520px) {
+  .chart-card.full .chart-legend, .chart-card.full .detail { display: none; }
+  .chart-card.full .chart-stage { min-height: 160px; }
+}
 .candle-timer { position: absolute; top: 10px; left: 10px; z-index: 2; pointer-events: none; font-size: 12px; color: var(--muted);
   background: rgba(8, 10, 18, .78); border: 1px solid var(--glass-border); padding: 3px 9px; border-radius: 999px; }
 .chart-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 14px; }
@@ -397,6 +413,8 @@ code { font-family: var(--mono); font-size: .92em; color: var(--accent-text); }
   .price-row { flex-direction: column; align-items: flex-start; }
   .price-side { align-items: flex-start; }
   .pill-row { justify-content: flex-start; }
+  .fs-btn span { display: none; }            /* phone: icon only */
+  .fs-btn { min-width: 44px; justify-content: center; }
   /* pager on a phone: Prev / "2 / 7" / Next, 44px touch targets */
   .pager { justify-content: space-between; }
   .pager-nums { display: none; }
