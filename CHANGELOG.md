@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-12
+- Far fewer Vercel function calls (the free plan was paused for passing 1M a month). A dashboard tab now makes about 300 calls an hour instead of about 2,100, and none while hidden or idle:
+  - New `/api/snapshot`: one call every 15 s returns bot status, the live price with the newest candles, OB/FVG zones and the stats. Replaces the separate status (5 s), stats (15 s) and candles (10 s) polls and the 1-second live stream (`/api/live`, removed).
+  - Signal list: every 60 s, and at once when the stats show a new signal or a close, so new signals still appear within about 15 s (sound alert unchanged).
+  - Chart history loads once per timeframe (and after a pause); the newest candles arrive with each snapshot. The live price now refreshes every 15 s instead of every second.
+  - Polling stops completely in a hidden tab (one refresh when you come back) and after 10 minutes without mouse, key or touch input ("Updates paused … Tap to resume"). After errors it waits 2x, then 4x longer. Nothing polls faster than 10 s.
+  - Other pages: bot status in the header every 15 s (was 5 s); History every 60 s (was 20 s).
+- `/api/bot/sync` accepts the live price, changed chart history and zones in the same call (the bot makes one call per cycle). The older `/api/bot/live`, `/api/bot/candles` and `/api/bot/zones` stay for older bots. Bot routes no longer return database error details.
+
 ## 2026-12-09
 - Chart: a **Full screen** button beside the timeframe tabs. The chart card fills the whole display (timeframe tabs, zones switch and signal details stay available); press the button again or Esc to exit. Uses the browser's real full screen where it exists, and fills the page on iPhone.
 - Dashboard signals are now paged: 8 cards per page with Prev / page numbers / Next under the list ("1–8 of 57" in the heading; on phones "2 / 7"). The page loads 8 signals instead of 40 on every refresh; older pages refresh every 15 s, the newest every 5 s. Cards stay on screen (dimmed) while the next page loads. The chart keeps its signal when you change page. When a new signal arrives while you are on an older page, a "↑ 1 new signal" button takes you back to the newest; the sound alert still plays.

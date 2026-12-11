@@ -46,7 +46,10 @@ Data lives in Neon Postgres. A Python bot (`../backend`) pushes signals/candles 
 - Avoid `dangerouslySetInnerHTML`.
 
 ## Performance
-- Poll with `usePoll` (it already pauses while the tab is hidden); don't poll faster than the data changes.
+- Vercel bills per function call (Hobby limit 1M a month; see `FIX_VERCEL_POLLING.md`). Make calls depend on time, not on viewers.
+- Poll only with `usePoll` (stops while hidden and after 10 min idle, backs off on errors, never faster than 10 s);
+  don't poll faster than the data changes. The dashboard's frequent data comes from ONE call, `/api/snapshot`.
+- No SSE or long-lived connections on Vercel. The bot makes one `/api/bot/sync` call per cycle; add new bot data to it.
 - Select only the columns needed and add `LIMIT` to list queries.
 - Keep heavy client libraries lazy-loaded (see `lightweight-charts` dynamic import in `SignalChart.tsx`).
 

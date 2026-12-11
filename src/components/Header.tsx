@@ -20,7 +20,7 @@ export default function Header({ role, members }: { role: Role; members?: React.
   const router = useRouter();
   // The dashboard shows the bot status in its own price row (and polls it there); other pages show it here.
   const onDashboard = path === "/";
-  const { data } = usePoll<StatusResponse>(onDashboard ? null : "/api/status", 5000);
+  const { data } = usePoll<StatusResponse>(onDashboard ? null : "/api/status", 15000);
   const nav = useRef<HTMLElement>(null);
 
   // On a phone the menu scrolls sideways: keep the current page's link in view.

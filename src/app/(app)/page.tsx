@@ -10,10 +10,9 @@ import SignalChart from "@/components/SignalChart";
 import StatsBar from "@/components/StatsBar";
 import Toggle from "@/components/Toggle";
 import { useFullscreen } from "@/hooks/useFullscreen";
-import { useLive } from "@/hooks/useLive";
 import { usePoll } from "@/hooks/usePoll";
 import { ageLabel, fmtPrice } from "@/lib/format";
-import type { Candle, ChartZones, LiveQuote, Mode, Signal, Stats, StatusResponse } from "@/lib/types";
+import type { Candle, LiveQuote, Mode, Signal, Snapshot } from "@/lib/types";
 
 type Filter = "all" | Mode;
 const FILTERS: { id: Filter; label: string }[] = [
@@ -24,7 +23,24 @@ const FILTERS: { id: Filter; label: string }[] = [
 const CHART_TFS = ["M1", "M5", "M15", "H1"];
 const PAGE_SIZE = 8; // signal cards per page: two rows of four on a desktop
 const NONE = "__none__"; // selection closed by the user
-const LIVE_STALE_SEC = 10; // older than this = the bot stopped pushing live prices
+const LIVE_STALE_SEC = 90; // the bot sends the live price every ~30 s; older than this = it stopped
+const TF_SEC: Record<string, number> = { M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400 };
+
+/** Puts newer candles on top of the chart history: replaces a candle with the same time, appends a newer one. */
+function mergeBars(list: Candle[], bars: Candle[]): Candle[] {
+  if (!list.length) return list;
+  const out = list.slice();
+  for (const b of bars) {
+    if (b[0] > out[out.length - 1][0]) out.push(b);
+    else
+      for (let i = out.length - 1; i >= 0 && out[i][0] >= b[0]; i--)
+        if (out[i][0] === b[0]) {
+          out[i] = b;
+          break;
+        }
+  }
+  return out.length > 600 ? out.slice(-600) : out;
+}
 
 function beep() {
   try {
@@ -61,8 +77,11 @@ export default function Dashboard() {
   const feed = useRef<HTMLElement>(null);
   const chartCard = useRef<HTMLElement>(null);
   const fs = useFullscreen(chartCard);
-  const live = useLive();
-  const status = usePoll<StatusResponse>("/api/status", 5000); // bot status pill + fallback price
+  // ONE call every 15 s for bot status, live price + newest candles, zones and stats (Vercel bills per call)
+  const snap = usePoll<Snapshot>(`/api/snapshot${filter === "all" ? "" : `?mode=${filter}`}`, 15000, { keep: true });
+  const status = snap.data?.status ?? null;
+  const stats = snap.data?.stats ?? null;
+  const live = snap.data?.live ?? null;
 
   useEffect(() => {
     try {
@@ -82,16 +101,17 @@ export default function Dashboard() {
     }
   }
 
-  // One page of signals at a time. The newest page refreshes every 5 s, older pages (which rarely change) every 15 s.
+  // One page of signals at a time, refreshed every 60 s, and at once when the snapshot's stats change
+  // (a new signal or a close changes the counts), so new signals still show within ~15 s.
   const modeQ = filter === "all" ? "" : `&mode=${filter}`;
+  const version = stats ? `${stats.open}.${stats.wins}.${stats.losses}.${stats.expired}` : "";
+  const firstVersion = useRef("");
+  if (version && !firstVersion.current) firstVersion.current = version;
+  const versionQ = version && version !== firstVersion.current ? `&v=${version}` : "";
   const signals = usePoll<{ signals: Signal[]; total: number }>(
-    `/api/signals?limit=${PAGE_SIZE}&offset=${(page - 1) * PAGE_SIZE}${modeQ}`,
-    page === 1 ? 5000 : 15000,
+    `/api/signals?limit=${PAGE_SIZE}&offset=${(page - 1) * PAGE_SIZE}${modeQ}${versionQ}`,
+    60000,
     { keep: true }, // keep the cards on screen while the next page loads (no flash)
-  );
-  const stats = usePoll<Stats>(
-    `/api/stats${filter === "all" ? "" : `?mode=${filter}`}`,
-    15000,
   );
 
   const list = signals.data?.signals ?? [];
@@ -107,13 +127,41 @@ export default function Dashboard() {
       ? list.find((s) => s.id === selId) ?? (picked?.id === selId ? picked : null)
       : (page === 1 ? list[0] : newest.current) ?? null;
   const tf = tfPick ?? selected?.entry_tf ?? "M5";
-  const candles = usePoll<{ candles: Candle[]; age_sec: number | null; zones: ChartZones | null }>(
-    `/api/candles?tf=${tf}`,
-    10000,
+  // Chart history: loaded once per timeframe (and again after a pause or when candles are missing). The newest
+  // candles come with every snapshot and are merged on top, so the chart keeps moving without reloading history.
+  const [candleReload, setCandleReload] = useState(0);
+  const candles = usePoll<{ tf: string; candles: Candle[]; age_sec: number | null }>(
+    `/api/candles?tf=${tf}${candleReload ? `&r=${candleReload}` : ""}`,
+    0,
+    { keep: true },
   );
+  const recent = live?.bars?.[tf] ?? null;
+  const recentKey = recent ? JSON.stringify(recent) : "";
+  const [chartCandles, setChartCandles] = useState<Candle[]>([]);
+  const chartRef = useRef<Candle[]>([]);
+  chartRef.current = chartCandles;
+  const gapAsked = useRef(0);
+  useEffect(() => {
+    const d = candles.data;
+    setChartCandles(d && d.tf === tf ? mergeBars(d.candles, recent ?? []) : []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recent is merged by the effect below
+  }, [candles.data, tf]);
+  useEffect(() => {
+    const prev = chartRef.current;
+    if (!recent?.length || !prev.length) return;
+    // candles missing between the history and the newest ones (e.g. after a long pause): reload the history once
+    if (recent[0][0] > prev[prev.length - 1][0] + (TF_SEC[tf] ?? 300) && gapAsked.current !== recent[0][0]) {
+      gapAsked.current = recent[0][0];
+      setCandleReload((n) => n + 1);
+      return;
+    }
+    setChartCandles(mergeBars(prev, recent));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the candle values
+  }, [recentKey, tf]);
   // active OB / FVG zones of the mode in view (selected signal, else the mode tab, else swing)
   const zoneMode: Mode = selected?.mode ?? (filter === "all" ? "swing" : filter);
-  const chartZones = showZones ? candles.data?.zones?.[zoneMode] ?? [] : [];
+  const zones = snap.data?.zones ?? null;
+  const chartZones = showZones ? zones?.[zoneMode] ?? [] : [];
 
   // sound alert when a new signal shows up
   // (a new signal = the total grew; this also works while an older page is open)
@@ -174,17 +222,17 @@ export default function Dashboard() {
 
   const risk = selected ? Math.abs(selected.entry - selected.sl) : 0;
   const reward = selected ? Math.abs(selected.tp - selected.entry) : 0;
-  const age = candles.data?.age_sec ?? null;
+  const age = live?.age_sec ?? candles.data?.age_sec ?? null;
   // the stream sends every second, so age_sec grows as soon as the bot stops pushing
   const liveFresh = live !== null && live.age_sec < LIVE_STALE_SEC;
   const quote: LiveQuote | null = liveFresh
-    ? { bar: live.bars[tf] ?? null, time: live.time }
+    ? { bar: recent?.[recent.length - 1] ?? null, time: live.time }
     : null;
   // big price: the live tick while it is fresh, else the last price the bot reported
-  const price = (liveFresh ? live.bid : null) ?? status.data?.heartbeat?.bid ?? null;
+  const price = (liveFresh ? live.bid : null) ?? status?.heartbeat?.bid ?? null;
   const kz = useKillzones();
   const chartNote = liveFresh
-    ? "Live · chart time is broker server time"
+    ? "Live · refreshes every 15 s · chart time is broker server time"
     : age === null
     ? candles.data
       ? "No candles yet. Start the Python bot."
@@ -203,14 +251,14 @@ export default function Dashboard() {
         <div className="price-side">
           <div className="pill-row">
             <KillzonePill kz={kz} />
-            <BotPill status={status.data} />
+            <BotPill status={status} />
           </div>
           <KillzoneNext kz={kz} />
           <span className="muted">{chartNote}</span>
         </div>
       </section>
 
-      <StatsBar stats={stats.data} />
+      <StatsBar stats={stats} />
 
       <KillzoneCards kz={kz} />
 
@@ -253,7 +301,7 @@ export default function Dashboard() {
         </div>
 
         <SignalChart
-          candles={candles.data?.candles ?? []}
+          candles={chartCandles}
           signal={selected}
           tf={tf}
           live={quote}
@@ -268,7 +316,7 @@ export default function Dashboard() {
           </label>
           {showZones && (
             <span className="muted small">
-              {candles.data?.zones
+              {zones
                 ? `${chartZones.length} active · ${MODE_LABEL[zoneMode]} rules`
                 : "waiting for the bot"}
               <i className="swatch bull" /> bullish <i className="swatch bear" /> bearish · display only

@@ -49,8 +49,8 @@ export default function HistoryPage() {
   const [status, setStatus] = useState<StatusF>("all");
 
   const q = `limit=300${mode === "all" ? "" : `&mode=${mode}`}${status === "all" ? "" : `&status=${status}`}`;
-  const rows = usePoll<{ signals: Signal[] }>(`/api/signals?${q}`, 20000);
-  const stats = usePoll<Stats>(`/api/stats${mode === "all" ? "" : `?mode=${mode}`}`, 20000);
+  const rows = usePoll<{ signals: Signal[] }>(`/api/signals?${q}`, 60000);
+  const stats = usePoll<Stats>(`/api/stats${mode === "all" ? "" : `?mode=${mode}`}`, 60000);
   const list = rows.data?.signals ?? [];
 
   return (

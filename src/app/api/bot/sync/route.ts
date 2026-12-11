@@ -1,30 +1,50 @@
 import { botAuth, fail, noStore } from "@/lib/secure";
-import { getSettings, listOpenSignals, saveHeartbeat } from "@/lib/store";
+import { getSettings, listOpenSignals, saveCandles, saveHeartbeat, saveLive, saveZones } from "@/lib/store";
+import { candlesByTf, chartZones, liveInput } from "@/lib/validate";
 
 export const dynamic = "force-dynamic";
 
 const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
-/** The bot calls this every ~30s: it reports a heartbeat and receives settings + open signals to track. */
+/**
+ * The bot's ONE call per cycle (~30 s in session, 600 s outside): heartbeat, and optionally the live price with the
+ * newest candles (`live`), chart history of timeframes with a newly closed candle (`candles`) and the OB / FVG zones
+ * (`zones`, display only). Answers with settings + open signals to track. Older bots send only the heartbeat part.
+ */
 export async function POST(req: Request) {
   const denied = botAuth(req);
   if (denied) return denied;
-  const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const b = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!b || typeof b !== "object" || Array.isArray(b)) return fail("bad body");
+
+  // validate everything before writing anything
+  const live = b.live === undefined ? null : liveInput(b.live);
+  if (typeof live === "string") return fail(live);
+  const candles = b.candles === undefined ? null : candlesByTf(b.candles, 1000);
+  if (b.candles !== undefined && !candles) return fail("bad candles");
+  const zones = b.zones === undefined ? null : chartZones(b.zones);
+  if (b.zones !== undefined && !zones) return fail("bad zones");
+
   try {
-    await saveHeartbeat({
-      bid: n(b.bid),
-      ask: n(b.ask),
-      spread: n(b.spread),
-      in_session: b.in_session !== false,
-      interval: n(b.interval) ?? 30,
-    });
+    await Promise.all([
+      saveHeartbeat({
+        bid: n(b.bid),
+        ask: n(b.ask),
+        spread: n(b.spread),
+        in_session: b.in_session !== false,
+        interval: n(b.interval) ?? 30,
+      }),
+      live ? saveLive(live.bid, live.ask, live.time, live.bars) : null,
+      ...Object.entries(candles ?? {}).map(([tf, c]) => saveCandles(tf, c)),
+      zones ? saveZones(zones) : null,
+    ]);
     const [settings, open] = await Promise.all([getSettings(), listOpenSignals()]);
     const open_signals = open.map((s) => ({
       id: s.id, mode: s.mode, side: s.side, entry: s.entry, sl: s.sl, tp: s.tp,
       rr: s.rr, entry_tf: s.entry_tf, bar_time: s.bar_time,
     }));
     return Response.json({ settings, open_signals }, { headers: noStore });
-  } catch (e) {
-    return fail(e instanceof Error ? e.message : "database error", 500);
+  } catch {
+    return fail("database error", 500);
   }
 }

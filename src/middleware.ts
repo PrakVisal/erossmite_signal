@@ -4,7 +4,7 @@ import { COOKIE, verifySession } from "@/lib/auth";
 // /api/bot/* is protected by the bot's bearer token inside the route handlers instead.
 // /api/telegram/webhook is protected by Telegram's secret_token header (TELEGRAM_WEBHOOK_SECRET) in its handler.
 const PUBLIC = ["/login", "/api/login", "/api/bot", "/api/telegram/webhook"];
-// Admin only. Viewers may read signals, stats, candles, live and status.
+// Admin only. Viewers may read signals, stats, candles, snapshot and status.
 const ADMIN = ["/settings", "/admin", "/api/settings", "/api/admin"];
 
 const under = (pathname: string, list: string[]) => list.some((p) => pathname === p || pathname.startsWith(p + "/"));

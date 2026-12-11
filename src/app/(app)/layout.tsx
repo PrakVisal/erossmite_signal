@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import Header from "@/components/Header";
 import MemberCount from "@/components/MemberCount";
+import PausedBar from "@/components/PausedBar";
 import { currentUser } from "@/lib/guard";
 import { countMembers } from "@/lib/store";
 
@@ -17,6 +18,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <footer className="foot">
         Automated rule-based signals · not financial advice · results unproven
       </footer>
+      <PausedBar />
     </>
   );
 }

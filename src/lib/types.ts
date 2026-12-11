@@ -32,12 +32,12 @@ export type ChartZones = Record<Mode, ChartZone[]>;
 /** [time, open, high, low, close]  (time = broker-server epoch seconds) */
 export type Candle = [number, number, number, number, number];
 
-/** Live price pushed by the bot about every second. `bars` = forming candle per timeframe. */
+/** Live price sent by the bot with each sync (~30 s). `bars` = newest candles per timeframe, forming one last. */
 export interface LiveTick {
   bid: number | null;
   ask: number | null;
   time: number | null; // broker server time of the last tick, epoch seconds
-  bars: Record<string, Candle>;
+  bars: Record<string, Candle[]>;
   ts: number; // server time of the update, epoch ms
   age_sec: number;
 }
@@ -110,4 +110,12 @@ export interface DeviceSession {
   created_at: string;
   last_seen: string;
   expires_at: string;
+}
+
+/** GET /api/snapshot: what the dashboard refreshes every 15 s, in one call. */
+export interface Snapshot {
+  status: StatusResponse;
+  live: LiveTick | null;
+  zones: ChartZones | null;
+  stats: Stats;
 }

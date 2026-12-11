@@ -41,9 +41,9 @@ export async function getHeartbeat(): Promise<{ heartbeat: Heartbeat | null; age
 }
 
 // -------------------------------------------------------------------- live
-/** Latest bid/ask + forming candle per timeframe, pushed by the bot about every second. */
+/** Latest bid/ask + newest candles per timeframe (forming one last), sent by the bot with each sync. */
 export async function saveLive(
-  bid: number | null, ask: number | null, time: number | null, bars: Record<string, Candle>, symbol = SYMBOL,
+  bid: number | null, ask: number | null, time: number | null, bars: Record<string, Candle[]>, symbol = SYMBOL,
 ): Promise<void> {
   await q(
     `INSERT INTO live (symbol, bid, ask, broker_time, bars, updated_at) VALUES ($1, $2, $3, $4, $5::jsonb, now())
@@ -60,7 +60,14 @@ export async function getLive(symbol = SYMBOL): Promise<LiveTick | null> {
      FROM live WHERE symbol = $1`,
     [symbol],
   );
-  return rows[0] ?? null;
+  const row = rows[0];
+  if (!row) return null;
+  // rows written by older bots hold one candle per timeframe instead of a list
+  const bars: Record<string, Candle[]> = {};
+  for (const [tf, v] of Object.entries((row.bars ?? {}) as Record<string, unknown>)) {
+    if (Array.isArray(v) && v.length) bars[tf] = (typeof v[0] === "number" ? [v] : v) as Candle[];
+  }
+  return { ...row, bars };
 }
 
 // ----------------------------------------------------------------- signals
