@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { fail, noStore } from "@/lib/secure";
+import { fail, sharedCache } from "@/lib/secure";
 import { getHeartbeat, getLive, getStats, getZones } from "@/lib/store";
 import type { Mode } from "@/lib/types";
 import { guard } from "@/lib/guard";
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
       getZones(),
       getStats((mode as Mode) || undefined),
     ]);
-    return Response.json({ status, live, zones, stats }, { headers: noStore });
+    return Response.json({ status, live, zones, stats }, { headers: sharedCache });
   } catch {
     return fail("database error", 500);
   }

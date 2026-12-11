@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AuditEntry } from "@/lib/types";
+import { goLogin } from "@/lib/session-client";
 
 const ACTIONS: Record<string, { label: string; cls: string }> = {
   "login": { label: "Logged in", cls: "" },
@@ -31,7 +32,7 @@ export default function ActivityPage() {
     setBusy(true);
     try {
       const r = await fetch(`/api/admin/audit?limit=100${before ? `&before=${before}` : ""}`, { cache: "no-store" });
-      if (r.status === 401) return void (window.location.href = "/login");
+      if (r.status === 401) return void goLogin();
       const j = (await r.json().catch(() => null)) as { entries?: AuditEntry[]; more?: boolean; error?: string } | null;
       if (!r.ok || !j?.entries) throw new Error(j?.error ?? `HTTP ${r.status}`);
       setEntries((prev) => (before && prev ? [...prev, ...j.entries!] : j.entries!));

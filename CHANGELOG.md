@@ -1,6 +1,10 @@
 # Changelog
 
 ## 2026-12-12
+- Shared CDN cache: snapshot, signals, candles, stats and status answers are the same for every viewer, so Vercel's CDN may serve one copy for 15 s (+30 s while refreshing). 100 viewers now cost about the same as 1. Browsers never store them; admin and user data are never cached.
+- Login token in the cookie now lasts 10 minutes and is renewed silently every 5 minutes while you use the site (`/api/login/refresh`); the 30 / 90-day "stay logged in" limits are unchanged. A page opened after the token ran out renews it and comes back, so nobody is sent to the login page early. Deactivating or demoting someone now takes effect within 10 minutes on the data routes (pages still at once). Everyone keeps their current login.
+- Bot status turns "offline" a little later (60 s margin instead of 10 s), because the status may come from a cached copy.
+- Data routes no longer return database error details.
 - Far fewer Vercel function calls (the free plan was paused for passing 1M a month). A dashboard tab now makes about 300 calls an hour instead of about 2,100, and none while hidden or idle:
   - New `/api/snapshot`: one call every 15 s returns bot status, the live price with the newest candles, OB/FVG zones and the stats. Replaces the separate status (5 s), stats (15 s) and candles (10 s) polls and the 1-second live stream (`/api/live`, removed).
   - Signal list: every 60 s, and at once when the stats show a new signal or a close, so new signals still appear within about 15 s (sound alert unchanged).

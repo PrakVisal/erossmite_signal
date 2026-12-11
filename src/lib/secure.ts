@@ -22,6 +22,17 @@ export function botAuth(req: Request): Response | null {
 
 export const noStore = { "Cache-Control": "no-store" };
 
+/**
+ * For GET routes whose answer is the SAME for every logged-in viewer (signals, stats, candles, status, snapshot):
+ * Vercel's CDN may serve it for 15 s (+30 s stale while it refreshes), so 100 viewers cost about what 1 costs.
+ * Browsers and other proxies never store it. A CDN hit skips the route's database check: only the middleware's
+ * 10-minute token check runs. NEVER use this for per-user or admin data.
+ */
+export const sharedCache = {
+  "Cache-Control": "no-store",
+  "Vercel-CDN-Cache-Control": "public, s-maxage=15, stale-while-revalidate=30",
+};
+
 export function fail(error: string, status = 400): Response {
   return Response.json({ error }, { status, headers: noStore });
 }

@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import UserDevices from "@/components/UserDevices";
 import { canChangeRole, canEditSelfOrManage, canManage, type Actor } from "@/lib/permissions";
 import type { AdminUserRow, AppUser } from "@/lib/types";
+import { goLogin } from "@/lib/session-client";
 
 type Msg = { kind: "ok" | "err"; text: string } | null;
 type RoleF = "all" | "admin" | "viewer";
@@ -17,7 +18,7 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString([], { d
 async function call(url: string, init?: RequestInit): Promise<unknown> {
   const r = await fetch(url, { cache: "no-store", ...init, headers: { "Content-Type": "application/json" } });
   if (r.status === 401) {
-    window.location.href = "/login";
+    goLogin();
     throw new Error("Signed out");
   }
   const j = (await r.json().catch(() => null)) as { error?: string } | null;

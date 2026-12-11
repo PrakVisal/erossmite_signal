@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { DeviceSession } from "@/lib/types";
+import { goLogin } from "@/lib/session-client";
 
 const when = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 
 async function call(url: string, method = "GET"): Promise<unknown> {
   const r = await fetch(url, { method, cache: "no-store" });
   if (r.status === 401) {
-    window.location.href = "/login";
+    goLogin();
     throw new Error("Signed out");
   }
   const j = (await r.json().catch(() => null)) as { error?: string } | null;

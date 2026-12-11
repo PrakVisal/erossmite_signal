@@ -6,7 +6,7 @@ export function botState(s: StatusResponse | null): { cls: string; text: string 
   if (!s.heartbeat || s.age_sec === null)
     return { cls: "never", text: "Bot never connected" };
   const { interval, in_session } = s.heartbeat;
-  if (s.age_sec > interval * 2.5 + 10)
+  if (s.age_sec > interval * 2.5 + 60) // +60: the status may come from a CDN copy up to 45 s old
     return {
       cls: "offline",
       text: `Bot offline · seen ${ageLabel(s.age_sec)} ago`,

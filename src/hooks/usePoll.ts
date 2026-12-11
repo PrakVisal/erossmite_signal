@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { isIdlePaused, neverPaused, subscribeActivity } from "@/hooks/activity";
+import { goLogin, renewSession } from "@/lib/session-client";
 
 const MIN_MS = 10_000; // nothing polls faster than this (Vercel bills per call)
 
@@ -10,7 +11,7 @@ const MIN_MS = 10_000; // nothing polls faster than this (Vercel bills per call)
  * - Hidden tab: no requests at all; one fetch when the tab is shown again.
  * - 10 minutes without input: stops (see hooks/activity.ts); one fetch on resume.
  * - Errors, HTTP 429 or 5xx: waits 2x, then 4x the interval; back to normal after a success.
- * - 401 sends you to /login.
+ * - 401: renews the login token and retries once; if the session is over, the login page.
  * `keep`: when the url changes, keep showing the old data until the new answer arrives (`loading` is true meanwhile).
  */
 export function usePoll<T>(url: string | null, ms: number, opts?: { keep?: boolean }) {
@@ -39,9 +40,11 @@ export function usePoll<T>(url: string | null, ms: number, opts?: { keep?: boole
       if (!alive || busy || document.hidden) return;
       busy = true;
       try {
-        const r = await fetch(url, { cache: "no-store" });
+        let r = await fetch(url, { cache: "no-store" });
+        // 401 = the 10-minute login token ran out (e.g. after sleep): renew it once and retry
+        if (r.status === 401 && (await renewSession())) r = await fetch(url, { cache: "no-store" });
         if (r.status === 401) {
-          window.location.href = "/login";
+          goLogin();
           return;
         }
         const j = await r.json().catch(() => null);

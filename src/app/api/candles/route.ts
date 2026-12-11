@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { TFS } from "@/lib/settings";
-import { fail, noStore } from "@/lib/secure";
+import { fail, sharedCache } from "@/lib/secure";
 import { getCandles, getZones } from "@/lib/store";
 import { guard } from "@/lib/guard";
 
@@ -15,9 +15,9 @@ export async function GET(req: NextRequest) {
     const [row, zones] = await Promise.all([getCandles(tf), getZones()]);
     return Response.json(
       { tf, candles: row?.candles ?? [], age_sec: row?.age_sec ?? null, zones },
-      { headers: noStore },
+      { headers: sharedCache },
     );
-  } catch (e) {
-    return fail(e instanceof Error ? e.message : "database error", 500);
+  } catch {
+    return fail("database error", 500);
   }
 }

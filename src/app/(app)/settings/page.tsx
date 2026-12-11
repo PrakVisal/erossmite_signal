@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Toggle from "@/components/Toggle";
 import { DEFAULTS, SCALP_ALL_PAIRS, SCALP_PRESETS, TFS, type ModeConfig, type Settings, type TF } from "@/lib/settings";
+import { goLogin } from "@/lib/session-client";
 
 function NumInput({
   value, onChange, step = 1, min, max,
@@ -136,7 +137,7 @@ export default function SettingsPage() {
     (async () => {
       try {
         const r = await fetch("/api/settings", { cache: "no-store" });
-        if (r.status === 401) return void (window.location.href = "/login");
+        if (r.status === 401) return void goLogin();
         const j = await r.json();
         if (!r.ok) throw new Error(j?.error ?? `HTTP ${r.status}`);
         setS(j);

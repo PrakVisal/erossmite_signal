@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { fail, noStore } from "@/lib/secure";
+import { fail, sharedCache } from "@/lib/secure";
 import { countSignals, listSignals } from "@/lib/store";
 import type { Mode, SignalStatus } from "@/lib/types";
 import { guard } from "@/lib/guard";
@@ -26,10 +26,10 @@ export async function GET(req: NextRequest) {
   try {
     if (offset === null) {
       const signals = await listSignals({ ...filter, limit });
-      return Response.json({ signals }, { headers: noStore });
+      return Response.json({ signals }, { headers: sharedCache });
     }
     const [signals, total] = await Promise.all([listSignals({ ...filter, limit, offset }), countSignals(filter)]);
-    return Response.json({ signals, total }, { headers: noStore });
+    return Response.json({ signals, total }, { headers: sharedCache });
   } catch {
     return fail("database error", 500);
   }

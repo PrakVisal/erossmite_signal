@@ -40,7 +40,10 @@ Data lives in Neon Postgres. A Python bot (`../backend`) pushes signals/candles 
   (re-checks the session row in `sessions` + role + `active` in the database). The Owner is `ADMIN_TELEGRAM_ID`;
   only the Owner can promote / demote admins. Who may change whom: `lib/permissions.ts` (route + UI both use it).
   Log admin actions with `addAudit()` (store.ts); never put secrets or tokens in the log.
-  Session lifetimes: `SESSION_LIMITS` in `lib/auth.ts`.
+  Session lifetimes: `SESSION_LIMITS` in `lib/auth.ts`. The cookie's token lives `ACCESS_TTL` (10 min) and is renewed
+  at `/api/login/refresh` (database check); `verifyExpiredSession` is only for renewing, never for access.
+- `sharedCache` headers (lib/secure.ts) let Vercel's CDN serve one copy to all viewers, skipping the route's database
+  check: use them ONLY for data that is identical for every viewer. Never for admin, user or per-user data.
 - Never read or print `.env`. When a new env var is needed, add it to `.env.example` with a comment.
 - Error messages sent to the client must not leak stack traces or DB details.
 - Avoid `dangerouslySetInnerHTML`.

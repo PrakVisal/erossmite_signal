@@ -35,12 +35,12 @@ export async function POST(req: Request) {
     await addAudit(user.id, userTag(user), "login", null, `${device} · as ${user.role}`);
 
     const res = NextResponse.json({ status: "ok" }, { headers: { "Cache-Control": "no-store" } });
-    res.cookies.set(COOKIE, await createSession({ uid: user.id, role: user.role, sid }, max), {
+    res.cookies.set(COOKIE, await createSession({ uid: user.id, role: user.role, sid }), {
       httpOnly: true,
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",
       path: "/",
-      maxAge: max,
+      maxAge: max, // the browser keeps it for the whole session; the token inside is renewed every few minutes
     });
     res.cookies.set(LOGIN_COOKIE, "", { httpOnly: true, path: "/api/login", maxAge: 0 });
     return res;

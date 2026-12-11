@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { COOKIE, verifySession } from "@/lib/auth";
+import { COOKIE, verifyExpiredSession, verifySession } from "@/lib/auth";
 
 // /api/bot/* is protected by the bot's bearer token inside the route handlers instead.
 // /api/telegram/webhook is protected by Telegram's secret_token header (TELEGRAM_WEBHOOK_SECRET) in its handler.
@@ -17,12 +17,20 @@ export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   if (under(pathname, PUBLIC)) return NextResponse.next();
 
-  const session = await verifySession(req.cookies.get(COOKIE)?.value);
+  const token = req.cookies.get(COOKIE)?.value;
+  const session = await verifySession(token);
   const api = pathname.startsWith("/api/");
 
   if (!session) {
+    // API: the page renews its token (POST /api/login/refresh) and retries.
     if (api) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     const url = req.nextUrl.clone();
+    // A page opened with an expired (but genuine) token: renew it and come back; the database decides there.
+    if (await verifyExpiredSession(token)) {
+      url.pathname = "/api/login/refresh";
+      url.search = `?next=${encodeURIComponent(pathname + req.nextUrl.search)}`;
+      return NextResponse.redirect(url);
+    }
     url.pathname = "/login";
     url.search = "";
     return NextResponse.redirect(url);
