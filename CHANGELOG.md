@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-13
+- Optional real-time price: when `NEXT_PUBLIC_LIVE_URL` and `LIVE_STREAM_SECRET` are set, the dashboard streams the price and newest candles about once a second straight from the bot on the VPS (Cloudflare Tunnel), with no Vercel calls except a 5-minute token (`POST /api/live-token`, full login check, never cached). The stream closes while the tab is hidden or idle and falls back to the 15-second snapshot whenever it is not available. Setup: backend README "Live price stream".
+
 ## 2026-12-12
 - Shared CDN cache: snapshot, signals, candles, stats and status answers are the same for every viewer, so Vercel's CDN may serve one copy for 15 s (+30 s while refreshing). 100 viewers now cost about the same as 1. Browsers never store them; admin and user data are never cached.
 - Login token in the cookie now lasts 10 minutes and is renewed silently every 5 minutes while you use the site (`/api/login/refresh`); the 30 / 90-day "stay logged in" limits are unchanged. A page opened after the token ran out renews it and comes back, so nobody is sent to the login page early. Deactivating or demoting someone now takes effect within 10 minutes on the data routes (pages still at once). Everyone keeps their current login.

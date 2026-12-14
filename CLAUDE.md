@@ -53,6 +53,8 @@ Data lives in Neon Postgres. A Python bot (`../backend`) pushes signals/candles 
 - Poll only with `usePoll` (stops while hidden and after 10 min idle, backs off on errors, never faster than 10 s);
   don't poll faster than the data changes. The dashboard's frequent data comes from ONE call, `/api/snapshot`.
 - No SSE or long-lived connections on Vercel. The bot makes one `/api/bot/sync` call per cycle; add new bot data to it.
+- Real-time price comes from the bot itself (`backend/live_server.py` via Cloudflare Tunnel) with a 5-minute token from
+  `/api/live-token` (`lib/live-token.ts`, `LIVE_STREAM_SECRET`); `useLiveStream` falls back to the snapshot.
 - Select only the columns needed and add `LIMIT` to list queries.
 - Keep heavy client libraries lazy-loaded (see `lightweight-charts` dynamic import in `SignalChart.tsx`).
 

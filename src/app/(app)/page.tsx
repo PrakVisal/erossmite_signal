@@ -10,6 +10,7 @@ import SignalChart from "@/components/SignalChart";
 import StatsBar from "@/components/StatsBar";
 import Toggle from "@/components/Toggle";
 import { useFullscreen } from "@/hooks/useFullscreen";
+import { useLiveStream } from "@/hooks/useLiveStream";
 import { usePoll } from "@/hooks/usePoll";
 import { ageLabel, fmtPrice } from "@/lib/format";
 import type { Candle, LiveQuote, Mode, Signal, Snapshot } from "@/lib/types";
@@ -81,7 +82,10 @@ export default function Dashboard() {
   const snap = usePoll<Snapshot>(`/api/snapshot${filter === "all" ? "" : `?mode=${filter}`}`, 15000, { keep: true });
   const status = snap.data?.status ?? null;
   const stats = snap.data?.stats ?? null;
-  const live = snap.data?.live ?? null;
+  // live price: the bot's stream (about every second) while it flows, else the snapshot's copy (every 15 s)
+  const stream = useLiveStream();
+  const streamFresh = stream !== null && Date.now() - stream.at < 10_000;
+  const live = streamFresh ? stream.tick : snap.data?.live ?? null;
 
   useEffect(() => {
     try {
@@ -232,7 +236,9 @@ export default function Dashboard() {
   const price = (liveFresh ? live.bid : null) ?? status?.heartbeat?.bid ?? null;
   const kz = useKillzones();
   const chartNote = liveFresh
-    ? "Live · refreshes every 15 s · chart time is broker server time"
+    ? streamFresh
+      ? "Live · chart time is broker server time"
+      : "Live · refreshes every 15 s · chart time is broker server time"
     : age === null
     ? candles.data
       ? "No candles yet. Start the Python bot."
