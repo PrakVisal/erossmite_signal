@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-17
+- Admins can send a MARKET signal by hand (new page "Send signal"): side, type, SL, TP, private note, live price, exact message preview and a confirm step. It goes to the bot through the live tunnel, which checks the live price and posts it to Telegram; on the dashboard it looks like any other signal. Refused when the price moved more than 1.00, the market is closed or reward:risk is outside 1:0.5 to 1:10; never sent when the bot does not pick it up within 3 minutes. At most 5 an hour per admin. Needs the live price stream to be set up and the bot updated.
+- Footer wording: signals come from automated rules and from analyst calls added by the team.
+- Queued, refused and timed-out manual signals are never shown to viewers and never counted. Who sent what, and the result, is in Activity.
+- Update the website first, then the bot.
+
 ## 2026-12-13
 - Optional real-time price: when `NEXT_PUBLIC_LIVE_URL` and `LIVE_STREAM_SECRET` are set, the dashboard streams the price and newest candles about once a second straight from the bot on the VPS (Cloudflare Tunnel), with no Vercel calls except a 5-minute token (`POST /api/live-token`, full login check, never cached). The stream closes while the tab is hidden or idle and falls back to the 15-second snapshot whenever it is not available. Setup: backend README "Live price stream".
 

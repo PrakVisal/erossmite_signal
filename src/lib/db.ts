@@ -68,6 +68,18 @@ function ensureSchema(): Promise<void> {
       await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS zone_type text`);
       await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS zone_low double precision`);
       await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS zone_high double precision`);
+      // manual signals (sent by an admin); older and bot rows keep the defaults
+      await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'bot'`);
+      await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS order_type text NOT NULL DEFAULT 'market'`);
+      await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS created_by bigint`);
+      await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS expires_at timestamptz`); // queue deadline
+      await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS filled_at timestamptz`);
+      await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS track_from bigint`); // broker time the trade started
+      await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS reject_reason text`);
+      await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS admin_note text`); // private, admins only
+      await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS idempotency_key text`);
+      await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS signals_idem_idx ON signals (created_by, idempotency_key)
+        WHERE idempotency_key IS NOT NULL`);
       await db.query(`CREATE TABLE IF NOT EXISTS candles (
         symbol     text NOT NULL,
         tf         text NOT NULL,

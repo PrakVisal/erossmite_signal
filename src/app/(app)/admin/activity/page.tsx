@@ -15,8 +15,11 @@ const ACTIONS: Record<string, { label: string; cls: string }> = {
   "session.revoke": { label: "Logged out a device", cls: "" },
   "session.revoke_all": { label: "Logged out everywhere", cls: "bad" },
   "settings.update": { label: "Changed settings", cls: "accent" },
+  "manual.send": { label: "Sent a signal by hand", cls: "accent" },
+  "manual.open": { label: "Manual signal is live", cls: "ok" },
+  "manual.rejected": { label: "Manual signal refused", cls: "bad" },
 };
-type Group = "all" | "login" | "user" | "session" | "settings";
+type Group = "all" | "login" | "user" | "session" | "settings" | "manual";
 
 const when = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 
@@ -63,7 +66,7 @@ export default function ActivityPage() {
       <div className="toolbar">
         <div>
           <h1 className="h1">Activity</h1>
-          <p className="muted small">Who did what, newest first: logins, user changes, device logouts and settings. Kept for 180 days.</p>
+          <p className="muted small">Who did what, newest first: logins, user changes, device logouts, settings and manual signals. Kept for 180 days.</p>
         </div>
         <button className="btn ghost" disabled={busy} onClick={() => load()}>{busy ? "Loading…" : "Refresh"}</button>
       </div>
@@ -80,6 +83,7 @@ export default function ActivityPage() {
             <option value="user">User changes</option>
             <option value="session">Device logouts</option>
             <option value="settings">Settings</option>
+            <option value="manual">Manual signals</option>
           </select>
           {(query || group !== "all") && (
             <button className="btn ghost sm" onClick={() => { setQuery(""); setGroup("all"); }}>Clear</button>

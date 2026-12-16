@@ -268,7 +268,12 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .status.open { color: var(--accent-text); background: var(--accent-fill); }
 .status.tp { color: var(--buy); background: var(--buy-fill); }
 .status.sl { color: var(--sell-text); background: var(--sell-fill); }
-.status.expired { color: var(--muted); background: rgba(255, 255, 255, .07); }
+.status.expired, .status.queued, .status.queue_expired { color: var(--muted); background: rgba(255, 255, 255, .07); }
+.status.rejected { color: var(--sell-text); background: var(--sell-fill); }
+
+/* admin: send a signal by hand */
+.manual-form { display: flex; flex-direction: column; gap: 16px; }
+.msg-preview { margin: 0; padding: 14px; border: 1px solid var(--glass-border); border-radius: var(--r-input); background: var(--glass); font-family: var(--mono); font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .empty { padding: 32px 12px; text-align: center; color: var(--muted); }
 .empty b { color: var(--text); display: block; margin-bottom: 6px; }
@@ -300,7 +305,7 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .note { margin-top: 14px; }
 
 /* ---------- forms ---------- */
-.select, .field input[type="number"], .field input[type="email"], .login-card input, .user-add input, .user-filters .search, .email-edit input {
+.select, .field input[type="number"], .field input[type="email"], .field input[type="text"], .login-card input, .user-add input, .user-filters .search, .email-edit input {
   width: 100%; background: var(--glass); border: 1px solid var(--outline); border-radius: var(--r-input); padding: 9px 12px;
   transition: border-color .15s, background .15s;
 }

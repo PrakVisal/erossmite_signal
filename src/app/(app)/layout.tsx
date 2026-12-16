@@ -17,7 +17,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <Header role={user.role} members={<MemberCount count={members} className="pill members" />} />
       <main className="page">{children}</main>
       <footer className="foot">
-        Automated rule-based signals · not financial advice · results unproven
+        Signals come from automated rules and from analyst calls added by the team. Not financial advice. Results unproven.
       </footer>
       <PausedBar />
       <SessionKeeper />

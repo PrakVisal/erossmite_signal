@@ -55,6 +55,10 @@ Data lives in Neon Postgres. A Python bot (`../backend`) pushes signals/candles 
 - No SSE or long-lived connections on Vercel. The bot makes one `/api/bot/sync` call per cycle; add new bot data to it.
 - Real-time price comes from the bot itself (`backend/live_server.py` via Cloudflare Tunnel) with a 5-minute token from
   `/api/live-token` (`lib/live-token.ts`, `LIVE_STREAM_SECRET`); `useLiveStream` falls back to the snapshot.
+- Manual signals (`lib/manual.ts`, `/admin/manual`, spec `MANUAL_SIGNALS.md`): the website saves `queued`, the admin's browser
+  carries a signed copy to the bot (`POST /manual`), and `openManual()` (`queued` -> `open`, once) decides before Telegram.
+  Viewer queries and stats must keep the `REAL` status filter in `store.ts`; never send `source`, `created_by` or
+  `admin_note` to viewers.
 - Select only the columns needed and add `LIMIT` to list queries.
 - Keep heavy client libraries lazy-loaded (see `lightweight-charts` dynamic import in `SignalChart.tsx`).
 

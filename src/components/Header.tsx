@@ -10,6 +10,7 @@ import type { Role, StatusResponse } from "@/lib/types";
 const NAV: { href: string; label: string; admin?: boolean }[] = [
   { href: "/", label: "Dashboard" },
   { href: "/history", label: "History" },
+  { href: "/admin/manual", label: "Send signal", admin: true },
   { href: "/settings", label: "Settings", admin: true },
   { href: "/admin/users", label: "Users", admin: true },
   { href: "/admin/activity", label: "Activity", admin: true },

@@ -2,6 +2,41 @@ export type Mode = "swing" | "scalping";
 export type SignalStatus = "open" | "tp" | "sl" | "expired";
 export type ZoneType = "OB" | "FVG";
 
+/** A manual signal waiting for the bot: exactly what the signed token contains. Server only. */
+export interface QueuedManual {
+  id: string;
+  mode: Mode;
+  side: "BUY" | "SELL";
+  price: number; // what the admin saw at Send
+  sl: number;
+  tp: number;
+  entry_tf: string;
+  trend_tf: string;
+  exp: number; // epoch seconds; too late for the bot after this
+}
+
+/** `queue_expired` = the bot did not pick it up in time (`expired` is a trade that timed out, as before). */
+export type ManualStatus = SignalStatus | "queued" | "rejected" | "queue_expired";
+
+/** Row of the admin's manual list. Never sent to viewers. */
+export interface ManualRow {
+  id: string;
+  mode: Mode;
+  side: "BUY" | "SELL";
+  entry: number;
+  sl: number;
+  tp: number;
+  rr: number;
+  entry_tf: string;
+  trend_tf: string;
+  status: ManualStatus;
+  r_result: number | null;
+  reason: string | null;
+  note: string | null;
+  sent_by: string | null;
+  created_at: string;
+}
+
 export interface Signal {
   id: string;
   mode: Mode;
@@ -39,6 +74,7 @@ export interface LiveTick {
   time: number | null; // broker server time of the last tick, epoch seconds
   bars: Record<string, Candle[]>;
   ts: number; // server time of the update, epoch ms
+  symbol?: string; // only in the bot's stream
   age_sec: number;
 }
 

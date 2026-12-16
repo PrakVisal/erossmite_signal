@@ -41,7 +41,7 @@ export async function POST(req: Request) {
     const [settings, open] = await Promise.all([getSettings(), listOpenSignals()]);
     const open_signals = open.map((s) => ({
       id: s.id, mode: s.mode, side: s.side, entry: s.entry, sl: s.sl, tp: s.tp,
-      rr: s.rr, entry_tf: s.entry_tf, bar_time: s.bar_time,
+      rr: s.rr, entry_tf: s.entry_tf, bar_time: s.bar_time, track_from: s.track_from,
     }));
     return Response.json({ settings, open_signals }, { headers: noStore });
   } catch {
