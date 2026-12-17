@@ -24,6 +24,18 @@ export function signLiveToken(uid: string, now = Date.now()): { token: string; e
  * The signal is inside the signed part, so the browser that carries it cannot change it.
  */
 export function signManualToken(m: QueuedManual): string {
-  const body = `m1.${Buffer.from(JSON.stringify(m)).toString("base64url")}`;
+  const { order_type: type, entry, valid_min, ...rest } = m;
+  // a limit has no `price`, so a bot that does not know limits yet refuses it instead of sending a market signal
+  return signJob(type === "limit" ? { ...rest, type, entry, valid_min } : { ...rest, type, price: entry });
+}
+
+/** Asks the bot to cancel a pending limit. Admins only, like signManualToken. */
+export function signCancelToken(id: string, now = Date.now()): string {
+  const exp = Math.floor(now / 1000) + 60;
+  return signJob({ type: "cancel", id, job: `cancel-${id}-${now}`, exp });
+}
+
+function signJob(job: object): string {
+  const body = `m1.${Buffer.from(JSON.stringify(job)).toString("base64url")}`;
   return `${body}.${createHmac("sha256", process.env.LIVE_STREAM_SECRET ?? "").update(body).digest("base64url")}`;
 }

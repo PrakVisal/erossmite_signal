@@ -1,22 +1,44 @@
 export type Mode = "swing" | "scalping";
-export type SignalStatus = "open" | "tp" | "sl" | "expired";
+/** `pending` = a limit order waiting for its entry price: shown to viewers, not a trade yet. */
+export type SignalStatus = "pending" | "open" | "tp" | "sl" | "expired";
 export type ZoneType = "OB" | "FVG";
 
-/** A manual signal waiting for the bot: exactly what the signed token contains. Server only. */
+/** A manual signal waiting for the bot; signManualToken() turns it into the signed token. Server only. */
 export interface QueuedManual {
   id: string;
   mode: Mode;
   side: "BUY" | "SELL";
-  price: number; // what the admin saw at Send
+  order_type: OrderType;
+  entry: number; // market: the live price the admin saw at Send; limit: the entry the admin asked for
+  valid_min: number | null; // limit only: minutes, 0 = until the session ends
   sl: number;
   tp: number;
   entry_tf: string;
   trend_tf: string;
+  description: string | null;
   exp: number; // epoch seconds; too late for the bot after this
 }
 
 /** `queue_expired` = the bot did not pick it up in time (`expired` is a trade that timed out, as before). */
-export type ManualStatus = SignalStatus | "queued" | "rejected" | "queue_expired";
+export type ManualStatus = SignalStatus | "queued" | "rejected" | "queue_expired" | "not_filled" | "cancelled";
+export type OrderType = "market" | "limit";
+
+/** A pending limit as the bot needs it (broker times as epoch seconds of the broker clock). */
+export interface PendingLimit {
+  id: string;
+  mode: Mode;
+  side: "BUY" | "SELL";
+  entry: number;
+  sl: number;
+  tp: number;
+  rr: number;
+  entry_tf: string;
+  trend_tf: string;
+  track_from: number;
+  valid_until: number;
+  valid_broker: number;
+  message_id: number | null;
+}
 
 /** Row of the admin's manual list. Never sent to viewers. */
 export interface ManualRow {
@@ -30,9 +52,11 @@ export interface ManualRow {
   entry_tf: string;
   trend_tf: string;
   status: ManualStatus;
+  order_type: OrderType;
+  valid_until: string | null;
   r_result: number | null;
   reason: string | null;
-  note: string | null;
+  description: string | null;
   sent_by: string | null;
   created_at: string;
 }
@@ -55,6 +79,8 @@ export interface Signal {
   zone_low: number | null;
   zone_high: number | null;
   status: SignalStatus;
+  valid_until: string | null; // pending only
+  description: string | null; // confirmation written by the admin (manual signals), shown to subscribers
   r_result: number | null;
   created_at: string;
   closed_at: string | null;
@@ -85,6 +111,7 @@ export interface LiveQuote {
 }
 
 export interface Stats {
+  pending: number; // limit orders waiting for their entry: never counted as trades
   open: number;
   wins: number;
   losses: number;

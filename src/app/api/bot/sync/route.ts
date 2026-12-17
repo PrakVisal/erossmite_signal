@@ -1,5 +1,5 @@
 import { botAuth, fail, noStore } from "@/lib/secure";
-import { getSettings, listOpenSignals, saveCandles, saveHeartbeat, saveLive, saveZones } from "@/lib/store";
+import { getSettings, listOpenSignals, listPendingLimits, saveCandles, saveHeartbeat, saveLive, saveZones } from "@/lib/store";
 import { candlesByTf, chartZones, liveInput } from "@/lib/validate";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +9,7 @@ const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : nul
 /**
  * The bot's ONE call per cycle (~30 s in session, 600 s outside): heartbeat, and optionally the live price with the
  * newest candles (`live`), chart history of timeframes with a newly closed candle (`candles`) and the OB / FVG zones
- * (`zones`, display only). Answers with settings + open signals to track. Older bots send only the heartbeat part.
+ * (`zones`, display only). Answers with settings, open signals to track and pending limits to watch. Older bots send only the heartbeat part.
  */
 export async function POST(req: Request) {
   const denied = botAuth(req);
@@ -38,12 +38,13 @@ export async function POST(req: Request) {
       ...Object.entries(candles ?? {}).map(([tf, c]) => saveCandles(tf, c)),
       zones ? saveZones(zones) : null,
     ]);
-    const [settings, open] = await Promise.all([getSettings(), listOpenSignals()]);
+    const [settings, open, pending_signals] = await Promise.all([getSettings(), listOpenSignals(), listPendingLimits()]);
     const open_signals = open.map((s) => ({
       id: s.id, mode: s.mode, side: s.side, entry: s.entry, sl: s.sl, tp: s.tp,
       rr: s.rr, entry_tf: s.entry_tf, bar_time: s.bar_time, track_from: s.track_from,
+      order_type: s.order_type,
     }));
-    return Response.json({ settings, open_signals }, { headers: noStore });
+    return Response.json({ settings, open_signals, pending_signals }, { headers: noStore });
   } catch {
     return fail("database error", 500);
   }

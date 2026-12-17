@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-18
+- Manual LIMIT signals on "Send signal": entry 0.50 to 20.00 away from the live price, valid for 30 min, 1 h, 4 h or until the end of the day (weekend close at the latest). Viewers see the card as "BUY LIMIT" / "SELL LIMIT" with the status "Waiting for entry" and a dashed entry line on the chart; once the entry is reached it is a normal open signal. An order that is cancelled or never filled disappears for viewers.
+- Admins can cancel a signal while it is queued or waiting; a fill a moment earlier wins. The list and Activity show every step with the reason.
+- "Description" (the confirmation for the signal, up to 300 characters) replaces the private note on "Send signal". Subscribers see it in Telegram and on the website, in the same place and style as the bot's zone line. Private notes saved before this stay visible to admins only.
+- Waiting, cancelled and never filled orders are not counted in any statistic.
+- Update the website first, then the bot. A bot that is not updated refuses limit signals.
+
 ## 2026-12-17
 - Admins can send a MARKET signal by hand (new page "Send signal"): side, type, SL, TP, private note, live price, exact message preview and a confirm step. It goes to the bot through the live tunnel, which checks the live price and posts it to Telegram; on the dashboard it looks like any other signal. Refused when the price moved more than 1.00, the market is closed or reward:risk is outside 1:0.5 to 1:10; never sent when the bot does not pick it up within 3 minutes. At most 5 an hour per admin. Needs the live price stream to be set up and the bot updated.
 - Footer wording: signals come from automated rules and from analyst calls added by the team.

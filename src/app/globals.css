@@ -256,6 +256,8 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .sig-levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .sig-levels b { font-size: 15px; font-weight: 500; }
 .sig-zone { color: var(--accent-text); font-size: 12px; }
+.sig-why { text-align: left; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.detail-why { margin: 12px 0 0; color: var(--accent-text); font-size: 13px; overflow-wrap: anywhere; }
 .sig-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 12px; margin-top: auto; }
 .sig-foot .r { font-size: 14px; font-weight: 500; }
 
@@ -268,7 +270,7 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .status.open { color: var(--accent-text); background: var(--accent-fill); }
 .status.tp { color: var(--buy); background: var(--buy-fill); }
 .status.sl { color: var(--sell-text); background: var(--sell-fill); }
-.status.expired, .status.queued, .status.queue_expired { color: var(--muted); background: rgba(255, 255, 255, .07); }
+.status.expired, .status.pending, .status.queued, .status.queue_expired, .status.not_filled, .status.cancelled { color: var(--muted); background: rgba(255, 255, 255, .07); }
 .status.rejected { color: var(--sell-text); background: var(--sell-fill); }
 
 /* admin: send a signal by hand */

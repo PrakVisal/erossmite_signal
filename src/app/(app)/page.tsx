@@ -5,7 +5,7 @@ import BotPill from "@/components/BotStatus";
 import { CommunityCard } from "@/components/Community";
 import { KillzoneCards, KillzoneNext, KillzonePill, useKillzones } from "@/components/Killzones";
 import Pager from "@/components/Pager";
-import SignalCard, { MODE_LABEL } from "@/components/SignalCard";
+import SignalCard, { MODE_LABEL, sideLabel } from "@/components/SignalCard";
 import SignalChart from "@/components/SignalChart";
 import StatsBar from "@/components/StatsBar";
 import Toggle from "@/components/Toggle";
@@ -108,7 +108,7 @@ export default function Dashboard() {
   // One page of signals at a time, refreshed every 60 s, and at once when the snapshot's stats change
   // (a new signal or a close changes the counts), so new signals still show within ~15 s.
   const modeQ = filter === "all" ? "" : `&mode=${filter}`;
-  const version = stats ? `${stats.open}.${stats.wins}.${stats.losses}.${stats.expired}` : "";
+  const version = stats ? `${stats.pending}.${stats.open}.${stats.wins}.${stats.losses}.${stats.expired}` : "";
   const firstVersion = useRef("");
   if (version && !firstVersion.current) firstVersion.current = version;
   const versionQ = version && version !== firstVersion.current ? `&v=${version}` : "";
@@ -334,7 +334,7 @@ export default function Dashboard() {
           <div className="detail">
             <div className="detail-title">
               <span className={`side ${selected.side.toLowerCase()}`}>
-                {selected.side}
+                {sideLabel(selected)}
               </span>
               <span className={`badge ${selected.mode}`}>
                 {MODE_LABEL[selected.mode]}
@@ -349,7 +349,7 @@ export default function Dashboard() {
             </div>
             <div className="detail-grid mono">
               <div>
-                <label>Entry</label>
+                <label>{selected.status === "pending" ? "Entry (limit)" : "Entry"}</label>
                 <b>{fmtPrice(selected.entry)}</b>
               </div>
               <div>
@@ -373,6 +373,7 @@ export default function Dashboard() {
                 </b>
               </div>
             </div>
+            {selected.description && <p className="detail-why mono">{selected.description}</p>}
           </div>
         )}
       </section>

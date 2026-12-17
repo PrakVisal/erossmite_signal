@@ -16,14 +16,14 @@ export async function GET() {
       swing: `${s.swing.entry_tf}/${s.swing.trend_tf}`,
       scalping: `${s.scalping.entry_tf}/${s.scalping.trend_tf}`,
     };
-    return Response.json({ signals, left, pairs, telegram: s.telegram_enabled, ready: !!liveStreamUrl() }, { headers: noStore });
+    return Response.json({ signals, left, pairs, telegram: s.telegram_enabled, session_end_utc: s.session_end_utc, ready: !!liveStreamUrl() }, { headers: noStore });
   } catch {
     return fail("database error", 500);
   }
 }
 
 /**
- * Saves a MARKET signal as `queued` and returns a signed copy of it. The admin's browser hands that to the bot
+ * Saves a MARKET or LIMIT signal as `queued` and returns a signed copy of it. The admin's browser hands that to the bot
  * (POST /manual through the tunnel); the bot checks the live price and reports back to /api/bot/manual.
  * Nothing is sent to subscribers by this route. The same key always gives the same signal (double click, retry).
  */
@@ -47,7 +47,7 @@ export async function POST(req: Request) {
     if (!row) return fail("Not sent: the limit for manual signals per hour is reached", 429);
     if (created) {
       await addAudit(g.uid, g.tag, "manual.send", row.id,
-        `MARKET ${input.side} ${input.mode} · price ${input.price} · SL ${input.sl} · TP ${input.tp}`);
+        `${input.order_type.toUpperCase()} ${input.side} ${input.mode} · ${input.order_type === "limit" ? `entry ${input.entry} · ` : ""}price ${input.price} · SL ${input.sl} · TP ${input.tp}`);
     }
     return Response.json({ id: row.id, url: `${base}/manual`, token: signManualToken(row) }, { headers: noStore });
   } catch {

@@ -7,7 +7,7 @@ import { guard } from "@/lib/guard";
 export const dynamic = "force-dynamic";
 
 const MODES = ["swing", "scalping"];
-const STATUSES = ["open", "tp", "sl", "expired"];
+const STATUSES = ["pending", "open", "tp", "sl", "expired"];
 
 export async function GET(req: NextRequest) {
   const g = await guard("viewer");

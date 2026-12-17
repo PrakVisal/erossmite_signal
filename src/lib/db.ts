@@ -76,8 +76,16 @@ function ensureSchema(): Promise<void> {
       await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS filled_at timestamptz`);
       await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS track_from bigint`); // broker time the trade started
       await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS reject_reason text`);
-      await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS admin_note text`); // private, admins only
+      await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS admin_note text`); // private, admins only (older manual signals)
+      await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS description text`); // public: the confirmation
       await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS idempotency_key text`);
+      // limit orders: minutes asked for (0 = until the session ends), end of validity (real and broker clock),
+      // and the Telegram message the follow-ups reply to
+      await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS valid_min integer`);
+      await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS valid_until timestamptz`);
+      await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS valid_broker bigint`);
+      await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS message_id bigint`);
+      await db.query(`ALTER TABLE signals ADD COLUMN IF NOT EXISTS cancel_reason text`);
       await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS signals_idem_idx ON signals (created_by, idempotency_key)
         WHERE idempotency_key IS NOT NULL`);
       await db.query(`CREATE TABLE IF NOT EXISTS candles (

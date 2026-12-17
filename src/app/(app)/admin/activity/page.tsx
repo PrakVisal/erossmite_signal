@@ -17,6 +17,11 @@ const ACTIONS: Record<string, { label: string; cls: string }> = {
   "settings.update": { label: "Changed settings", cls: "accent" },
   "manual.send": { label: "Sent a signal by hand", cls: "accent" },
   "manual.open": { label: "Manual signal is live", cls: "ok" },
+  "manual.pending": { label: "Manual limit is waiting", cls: "ok" },
+  "manual.filled": { label: "Manual limit filled", cls: "ok" },
+  "manual.not_filled": { label: "Manual limit not filled", cls: "" },
+  "manual.cancel": { label: "Asked to cancel a signal", cls: "" },
+  "manual.cancelled": { label: "Manual signal cancelled", cls: "bad" },
   "manual.rejected": { label: "Manual signal refused", cls: "bad" },
 };
 type Group = "all" | "login" | "user" | "session" | "settings" | "manual";

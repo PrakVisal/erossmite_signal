@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import StatsBar from "@/components/StatsBar";
-import { MODE_LABEL, STATUS_LABEL } from "@/components/SignalCard";
+import { MODE_LABEL, sideLabel, STATUS_LABEL } from "@/components/SignalCard";
 import { usePoll } from "@/hooks/usePoll";
 import { fmtPrice, fmtR, fmtTime } from "@/lib/format";
 import type { Signal, SignalStatus, Stats } from "@/lib/types";
@@ -65,6 +65,7 @@ export default function HistoryPage() {
         </div>
         <select className="select" value={status} onChange={(e) => setStatus(e.target.value as StatusF)} aria-label="Status filter">
           <option value="all">All results</option>
+          <option value="pending">Waiting for entry</option>
           <option value="open">Open</option>
           <option value="tp">TP hit</option>
           <option value="sl">SL hit</option>
@@ -96,7 +97,7 @@ export default function HistoryPage() {
                 <tr key={s.id}>
                   <td>{fmtTime(s.created_at)}</td>
                   <td><span className={`badge ${s.mode}`}>{MODE_LABEL[s.mode]}</span></td>
-                  <td><span className={`side ${s.side.toLowerCase()}`}>{s.side}</span></td>
+                  <td><span className={`side ${s.side.toLowerCase()}`}>{sideLabel(s)}</span></td>
                   <td>{s.entry_tf}/{s.trend_tf}</td>
                   <td className="num mono">{fmtPrice(s.entry)}</td>
                   <td className="num mono neg">{fmtPrice(s.sl)}</td>

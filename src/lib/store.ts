@@ -2,7 +2,7 @@ import { q } from "./db";
 import { MANUAL, type ManualInput } from "./manual";
 import { DEFAULTS, sanitize, type Settings } from "./settings";
 import type {
-  AdminUserRow, AppUser, AuditEntry, Candle, DeviceSession, ChartZones, Heartbeat, LiveTick, ManualRow, Mode, QueuedManual, Role, Signal,
+  AdminUserRow, AppUser, AuditEntry, Candle, DeviceSession, ChartZones, Heartbeat, LiveTick, ManualRow, Mode, PendingLimit, QueuedManual, Role, Signal,
   SignalStatus, Stats, ZoneType,
 } from "./types";
 
@@ -10,7 +10,8 @@ const SYMBOL = "XAUUSD";
 
 /** bigint/numeric columns are cast so the driver returns JS numbers. */
 const SIGNAL_COLS = `id, mode, symbol, side, entry, sl, tp, rr, entry_tf, trend_tf, rsi, atr,
-  bar_time::float8 AS bar_time, zone_type, zone_low, zone_high, status, r_result, created_at, closed_at`;
+  bar_time::float8 AS bar_time, zone_type, zone_low, zone_high, status, r_result, created_at, closed_at,
+  CASE WHEN status = 'pending' THEN valid_until END AS valid_until, description`;
 
 // ---------------------------------------------------------------- settings
 export async function getSettings(): Promise<Settings> {
@@ -74,11 +75,14 @@ export async function getLive(symbol = SYMBOL): Promise<LiveTick | null> {
 
 // ----------------------------------------------------------------- signals
 /** WHERE clause + params shared by the signal list and its count (values always go through $n params). */
-/** Real signals only: queued, refused and timed-out manual ones never reach viewers or the statistics. */
+/** Trades only, for the statistics: queued, refused, pending, cancelled and never filled ones do not count. */
 const REAL = `status IN ('open', 'tp', 'sl', 'expired')`;
 
+/** What viewers may see: trades plus limits waiting for their entry. Nothing else ever reaches them. */
+const VISIBLE = `status IN ('open', 'tp', 'sl', 'expired', 'pending')`;
+
 function signalFilter(opts: { mode?: Mode; status?: SignalStatus }): { where: string; params: unknown[] } {
-  const where: string[] = [REAL];
+  const where: string[] = [VISIBLE];
   const params: unknown[] = [];
   if (opts.mode) {
     params.push(opts.mode);
@@ -109,21 +113,24 @@ export async function countSignals(opts: { mode?: Mode; status?: SignalStatus })
   return rows[0]?.n ?? 0;
 }
 
+type TrackedSignal = Signal & { track_from: number | null; order_type: string };
+
 /** For the bot's outcome tracker. `track_from` (broker time) is set for manual signals only. */
-export async function listOpenSignals(): Promise<(Signal & { track_from: number | null })[]> {
-  return q<Signal & { track_from: number | null }>(`SELECT ${SIGNAL_COLS}, track_from::float8 AS track_from FROM signals WHERE status = 'open' ORDER BY created_at LIMIT 50`);
+export async function listOpenSignals(): Promise<TrackedSignal[]> {
+  return q<TrackedSignal>(`SELECT ${SIGNAL_COLS}, order_type, track_from::float8 AS track_from FROM signals WHERE status = 'open' ORDER BY created_at LIMIT 50`);
 }
 
 export async function getStats(mode?: Mode): Promise<Stats> {
   const rows = await q<Omit<Stats, "win_rate" | "avg_r">>(
     `SELECT
+       count(*) FILTER (WHERE status = 'pending')::int AS pending,
        count(*) FILTER (WHERE status = 'open')::int    AS open,
        count(*) FILTER (WHERE status = 'tp')::int      AS wins,
        count(*) FILTER (WHERE status = 'sl')::int      AS losses,
        count(*) FILTER (WHERE status = 'expired')::int AS expired,
-       count(*) FILTER (WHERE created_at >= now() - interval '24 hours')::int AS last_24h,
+       count(*) FILTER (WHERE ${REAL} AND created_at >= now() - interval '24 hours')::int AS last_24h,
        COALESCE(sum(r_result) FILTER (WHERE status IN ('tp','sl')), 0)::float8 AS total_r
-     FROM signals WHERE ${REAL} AND ($1::text IS NULL OR mode = $1::text)`,
+     FROM signals WHERE ${VISIBLE} AND ($1::text IS NULL OR mode = $1::text)`,
     [mode ?? null],
   );
   const r = rows[0];
@@ -157,7 +164,7 @@ export async function closeSignal(id: string, status: "tp" | "sl" | "expired", r
 }
 
 // --------------------------------------------------------- manual signals
-const QUEUED_COLS = `id, mode, side, entry AS price, sl, tp, entry_tf, trend_tf,
+const QUEUED_COLS = `id, mode, side, order_type, entry, valid_min, sl, tp, entry_tf, trend_tf, description,
   floor(EXTRACT(EPOCH FROM expires_at))::float8 AS exp`;
 
 /** How many of an admin's signals count for the hourly limit (refused and timed-out ones do not). */
@@ -174,14 +181,15 @@ export async function queueManual(m: ManualInput & { id: string; uid: string; en
 Promise<{ row: QueuedManual | null; created: boolean }> {
   const added = await q<QueuedManual>(
     `INSERT INTO signals (id, mode, symbol, side, entry, sl, tp, rr, entry_tf, trend_tf, bar_time, status, source,
-                          created_by, expires_at, admin_note, idempotency_key)
+                          created_by, expires_at, description, idempotency_key, order_type, valid_min)
      SELECT $2::text, $3::text, $4::text, $5::text, $6::float8, $7::float8, $8::float8,
             round((abs($8::float8 - $6::float8) / abs($6::float8 - $7::float8))::numeric, 2)::float8,
             $9::text, $10::text, EXTRACT(EPOCH FROM now())::bigint, 'queued', 'manual',
-            $1::bigint, now() + make_interval(secs => $11::int), $12::text, $13::text
+            $1::bigint, now() + make_interval(secs => $11::int), $12::text, $13::text, $15::text, $16::int
      WHERE (${HOUR_COUNT}) < $14::int
      ON CONFLICT DO NOTHING RETURNING ${QUEUED_COLS}`,
-    [m.uid, m.id, m.mode, SYMBOL, m.side, m.price, m.sl, m.tp, m.entry_tf, m.trend_tf, MANUAL.queueSec, m.note, m.key, MANUAL.perHour],
+    [m.uid, m.id, m.mode, SYMBOL, m.side, m.entry, m.sl, m.tp, m.entry_tf, m.trend_tf, MANUAL.queueSec, m.description, m.key,
+     MANUAL.perHour, m.order_type, m.valid_min],
   );
   if (added.length) return { row: added[0], created: true };
   const same = await q<QueuedManual>(
@@ -196,12 +204,72 @@ export async function openManual(m: {
   const rows = await q(
     `UPDATE signals SET status = 'open', symbol = $2, entry = $3::float8, rr = $4::float8, bar_time = $5::bigint,
             track_from = $6::bigint, filled_at = COALESCE(filled_at, now())
-     WHERE id = $1 AND source = 'manual'
+     WHERE id = $1 AND source = 'manual' AND order_type = 'market'
        AND ((status = 'queued' AND expires_at > now())
          OR (status = 'open' AND track_from = $6::bigint AND entry = $3::float8)) RETURNING id`,
     [m.id, m.symbol, m.entry, m.rr, m.bar_time, m.track_from],
   );
   return rows.length > 0;
+}
+
+/** queued -> pending, once and only in time (a repeat of the identical call is also true). */
+export async function placeLimit(m: {
+  id: string; symbol: string; rr: number; bar_time: number; track_from: number; valid_until: number; valid_broker: number;
+}): Promise<boolean> {
+  const rows = await q(
+    `UPDATE signals SET status = 'pending', symbol = $2, rr = $3::float8, bar_time = $4::bigint, track_from = $5::bigint,
+            valid_until = to_timestamp($6::float8), valid_broker = $7::bigint
+     WHERE id = $1 AND source = 'manual' AND order_type = 'limit'
+       AND ((status = 'queued' AND expires_at > now()) OR (status = 'pending' AND track_from = $5::bigint)) RETURNING id`,
+    [m.id, m.symbol, m.rr, m.bar_time, m.track_from, m.valid_until, m.valid_broker],
+  );
+  return rows.length > 0;
+}
+
+/** pending -> open: the entry was touched. From here it is tracked like any other signal. */
+export async function fillLimit(id: string, trackFrom: number, barTime: number): Promise<boolean> {
+  const rows = await q(
+    `UPDATE signals SET status = 'open', track_from = $2::bigint, bar_time = $3::bigint, filled_at = COALESCE(filled_at, now())
+     WHERE id = $1 AND order_type = 'limit'
+       AND (status = 'pending' OR (status = 'open' AND track_from = $2::bigint)) RETURNING id`,
+    [id, trackFrom, barTime],
+  );
+  return rows.length > 0;
+}
+
+/** pending -> not_filled / cancelled. Never after a fill. */
+export async function endLimit(id: string, status: "not_filled" | "cancelled", reason: string): Promise<boolean> {
+  const rows = await q(
+    `UPDATE signals SET status = $2, cancel_reason = $3, closed_at = COALESCE(closed_at, now())
+     WHERE id = $1 AND order_type = 'limit' AND status IN ('pending', $2) RETURNING id`,
+    [id, status, reason],
+  );
+  return rows.length > 0;
+}
+
+export async function setMessageId(id: string, messageId: number): Promise<boolean> {
+  const rows = await q(`UPDATE signals SET message_id = $2::bigint WHERE id = $1 AND source = 'manual' RETURNING id`, [id, messageId]);
+  return rows.length > 0;
+}
+
+/** Cancels a signal the bot has not taken yet. Otherwise its current status, or null when there is no such signal. */
+export async function cancelQueued(id: string): Promise<{ cancelled: boolean; status: string | null }> {
+  const done = await q(
+    `UPDATE signals SET status = 'cancelled', cancel_reason = 'cancelled before it was sent', closed_at = now()
+     WHERE id = $1 AND source = 'manual' AND status = 'queued' AND expires_at > now() RETURNING id`, [id]);
+  if (done.length) return { cancelled: true, status: "cancelled" };
+  const rows = await q<{ status: string }>(`SELECT status FROM signals WHERE id = $1 AND source = 'manual'`, [id]);
+  return { cancelled: false, status: rows[0]?.status ?? null };
+}
+
+/** For the bot: every limit it has to watch. */
+export async function listPendingLimits(): Promise<PendingLimit[]> {
+  return q<PendingLimit>(
+    `SELECT id, mode, side, entry, sl, tp, rr, entry_tf, trend_tf, track_from::float8 AS track_from,
+            floor(EXTRACT(EPOCH FROM valid_until))::float8 AS valid_until, valid_broker::float8 AS valid_broker,
+            message_id::float8 AS message_id
+     FROM signals WHERE status = 'pending' ORDER BY created_at LIMIT 100`,
+  );
 }
 
 export async function rejectManual(id: string, reason: string): Promise<boolean> {
@@ -213,12 +281,12 @@ export async function rejectManual(id: string, reason: string): Promise<boolean>
   return rows.length > 0;
 }
 
-/** Newest manual signals with every status, for admins only (contains the private note and who sent it). */
+/** Newest manual signals with every status, for admins only (contains who sent it and older private notes). */
 export async function listManual(limit: number): Promise<ManualRow[]> {
   return q<ManualRow>(
     `SELECT s.id, s.mode, s.side, s.entry, s.sl, s.tp, s.rr, s.entry_tf, s.trend_tf,
             CASE WHEN s.status = 'queued' AND s.expires_at <= now() THEN 'queue_expired' ELSE s.status END AS status,
-            s.r_result, s.reject_reason AS reason, s.admin_note AS note, s.created_at,
+            s.r_result, s.order_type, s.valid_until, COALESCE(s.reject_reason, s.cancel_reason) AS reason, COALESCE(s.description, s.admin_note) AS description, s.created_at,
             COALESCE(u.email, '@' || u.username, u.first_name, u.telegram_id::text) AS sent_by
      FROM signals s LEFT JOIN users u ON u.id = s.created_by
      WHERE s.source = 'manual' ORDER BY s.created_at DESC, s.id DESC LIMIT $1`,

@@ -240,7 +240,7 @@ export default function SignalChart({
           axisLabelColor: color, axisLabelTextColor: T.bg,
         });
       priceLines.current = [
-        line(signal.entry, T.text, "ENTRY", 1),
+        signal.status === "pending" ? line(signal.entry, T.text, `${signal.side} LIMIT`, 2) : line(signal.entry, T.text, "ENTRY", 1),
         line(signal.sl, T.sell, "SL", 2),
         line(signal.tp, T.buy, "TP", 2),
       ];
@@ -251,13 +251,13 @@ export default function SignalChart({
           position: buy ? "belowBar" : "aboveBar",
           shape: buy ? "arrowUp" : "arrowDown",
           color: buy ? T.buy : T.sell,
-          text: signal.side,
+          text: signal.status === "pending" ? `${signal.side} LIMIT` : signal.side,
         }]);
       }
     }
     if (hasData) c.timeScale().setVisibleLogicalRange({ from: candles.length - 90, to: candles.length + 6 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, signal?.id, tf, hasData]);
+  }, [ready, signal?.id, signal?.status === "pending", tf, hasData]);
 
   // time left in the current candle. Broker clock = local clock + broker's UTC offset
   // (rounded to half-hours, so an old tick in a quiet market doesn't skew it)
@@ -274,7 +274,7 @@ export default function SignalChart({
   const alt = [
     `XAUUSD ${tf} candlestick chart.`,
     last === null ? "No candles yet." : `Last close ${last.toFixed(2)}.`,
-    signal ? `Selected ${signal.side} signal: entry ${signal.entry.toFixed(2)}, stop loss ${signal.sl.toFixed(2)}, take profit ${signal.tp.toFixed(2)}.` : "",
+    signal ? `Selected ${signal.side}${signal.status === "pending" ? " limit signal, waiting for its entry" : " signal"}: entry ${signal.entry.toFixed(2)}, stop loss ${signal.sl.toFixed(2)}, take profit ${signal.tp.toFixed(2)}.` : "",
     zones.length ? `${zones.length} Order Block / FVG zones shown.` : "",
   ].filter(Boolean).join(" ");
 

@@ -58,7 +58,9 @@ Data lives in Neon Postgres. A Python bot (`../backend`) pushes signals/candles 
 - Manual signals (`lib/manual.ts`, `/admin/manual`, spec `MANUAL_SIGNALS.md`): the website saves `queued`, the admin's browser
   carries a signed copy to the bot (`POST /manual`), and `openManual()` (`queued` -> `open`, once) decides before Telegram.
   Viewer queries and stats must keep the `REAL` status filter in `store.ts`; never send `source`, `created_by` or
-  `admin_note` to viewers.
+  `admin_note` to viewers. `description` (the signal confirmation) is public.
+  Limits: `queued` -> `pending` -> `open` (filled) | `not_filled` | `cancelled`, each step one guarded UPDATE in `store.ts`.
+  Viewers may see `pending` (`VISIBLE`), but statistics count `REAL` only.
 - Select only the columns needed and add `LIMIT` to list queries.
 - Keep heavy client libraries lazy-loaded (see `lightweight-charts` dynamic import in `SignalChart.tsx`).
 
