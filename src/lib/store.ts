@@ -1,5 +1,6 @@
 import { q } from "./db";
 import { MANUAL, type ManualInput } from "./manual";
+import type { NewsEvent } from "./news";
 import { DEFAULTS, sanitize, type Settings } from "./settings";
 import type {
   AdminUserRow, AppUser, AuditEntry, Candle, DeviceSession, ChartZones, Heartbeat, LiveTick, ManualRow, Mode, PendingLimit, QueuedManual, Role, Signal,
@@ -309,6 +310,29 @@ export async function getZones(): Promise<ChartZones | null> {
     `SELECT value FROM kv WHERE key = 'zones' AND updated_at > now() - interval '15 minutes'`,
   );
   return rows.length ? rows[0].value : null;
+}
+
+// --------------------------------------------------------------- USD news
+export async function getNews(): Promise<{ events: NewsEvent[]; age_sec: number } | null> {
+  const rows = await q<{ value: NewsEvent[]; age: number }>(
+    `SELECT value, EXTRACT(EPOCH FROM (now() - updated_at))::float8 AS age FROM kv WHERE key = 'news'`);
+  return rows.length ? { events: rows[0].value, age_sec: rows[0].age } : null;
+}
+
+export async function saveNews(events: NewsEvent[]): Promise<void> {
+  await q(
+    `INSERT INTO kv (key, value, updated_at) VALUES ('news', $1::jsonb, now())
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+    [JSON.stringify(events)],
+  );
+}
+
+/** True for one caller every 10 minutes: only that one may read the feed (also after a failed try). */
+export async function claimNewsLoad(): Promise<boolean> {
+  const rows = await q(
+    `INSERT INTO kv (key, value, updated_at) VALUES ('news_try', 'true'::jsonb, now())
+     ON CONFLICT (key) DO UPDATE SET updated_at = now() WHERE kv.updated_at < now() - interval '10 minutes' RETURNING key`);
+  return rows.length > 0;
 }
 
 // ----------------------------------------------------------------- candles

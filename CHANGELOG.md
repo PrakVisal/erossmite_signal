@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-18
+- "USD news today" card on the dashboard: Forex Factory calendar, USD only, always in UTC+7, with impact, forecast and previous value. Past news fades and the next medium / high one is highlighted. The feed has no actual results and covers the current week. Loaded at most once an hour for everyone (`GET /api/news`); when the feed is down the saved news stays. Display only: the bot's signals do not use it.
 - Manual LIMIT signals on "Send signal": entry 0.50 to 20.00 away from the live price, valid for 30 min, 1 h, 4 h or until the end of the day (weekend close at the latest). Viewers see the card as "BUY LIMIT" / "SELL LIMIT" with the status "Waiting for entry" and a dashed entry line on the chart; once the entry is reached it is a normal open signal. An order that is cancelled or never filled disappears for viewers.
 - Admins can cancel a signal while it is queued or waiting; a fill a moment earlier wins. The list and Activity show every step with the reason.
 - "Description" (the confirmation for the signal, up to 300 characters) replaces the private note on "Send signal". Subscribers see it in Telegram and on the website, in the same place and style as the bot's zone line. Private notes saved before this stay visible to admins only.

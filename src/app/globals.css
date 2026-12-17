@@ -281,6 +281,31 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .empty b { color: var(--text); display: block; margin-bottom: 6px; }
 .empty p { max-width: 340px; margin: 0 auto; }
 
+/* ---------- USD news ---------- */
+.news-list { list-style: none; margin: 0; padding: 0; }
+.news-list li { display: grid; grid-template-columns: 58px 18px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px; border-top: 1px solid var(--divider); }
+.news-list li:first-child { border-top: 0; }
+.news-list li.past { color: var(--axis); }
+.news-list li.past .impact { opacity: .5; }
+.news-list li.next { background: var(--accent-fill); border-radius: 10px; border-color: transparent; }
+.news-next { margin-left: 8px; font-size: 11.5px; font-weight: 700; color: var(--accent-text); }
+.news-values { display: flex; gap: 14px; font-size: 12.5px; color: var(--muted); }
+.news-values b { color: var(--text); font-weight: 500; }
+.news-list li.past .news-values, .news-list li.past .news-values b { color: var(--axis); }
+.news-foot { margin-top: 12px; }
+.impact { display: inline-flex; gap: 3px; align-items: flex-end; height: 14px; }
+.impact i { width: 4px; height: 6px; border-radius: 1px; background: var(--outline); }
+.impact i:nth-child(2) { height: 10px; }
+.impact i:nth-child(3) { height: 14px; }
+.impact.high i { background: var(--sell); }
+.impact.medium i:nth-child(-n+2) { background: var(--warn); }
+.impact.low i:nth-child(1), .impact.holiday i { background: var(--axis); }
+@media (max-width: 640px) {
+  .news-list li { grid-template-columns: 52px 18px minmax(0, 1fr); gap: 4px 10px; padding: 10px 6px; }
+  .news-values { grid-column: 3; }
+  .news-values:empty { display: none; }
+}
+
 /* ---------- banners ---------- */
 .banner { padding: 10px 14px; border-radius: var(--r-input); font-size: 13px; border: 1px solid var(--glass-border); background: var(--glass); }
 .banner.err { color: var(--sell-text); background: var(--sell-fill); border-color: var(--sell-border); }

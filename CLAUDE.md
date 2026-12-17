@@ -61,6 +61,7 @@ Data lives in Neon Postgres. A Python bot (`../backend`) pushes signals/candles 
   `admin_note` to viewers. `description` (the signal confirmation) is public.
   Limits: `queued` -> `pending` -> `open` (filled) | `not_filled` | `cancelled`, each step one guarded UPDATE in `store.ts`.
   Viewers may see `pending` (`VISIBLE`), but statistics count `REAL` only.
+- USD news: `/api/news` reads the Forex Factory feed at most once an hour (`claimNewsLoad`), never from the browser. Display only.
 - Select only the columns needed and add `LIMIT` to list queries.
 - Keep heavy client libraries lazy-loaded (see `lightweight-charts` dynamic import in `SignalChart.tsx`).
 
