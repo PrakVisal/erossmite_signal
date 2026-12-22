@@ -144,6 +144,8 @@ function ensureSchema(): Promise<void> {
       await db.query(`CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions (user_id)`);
       // email replaces the old free-text label on the Users page (label is kept, unused, so no data is lost)
       await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email text`);
+      // signed up in the login bot with their broker email, waiting for an admin to activate them
+      await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS signup boolean NOT NULL DEFAULT false`);
       await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS users_email_uq ON users (lower(email)) WHERE email IS NOT NULL`);
       // Activity log (admin page "Activity"). Names are copied in, so entries stay readable after a user is deleted.
       await db.query(`CREATE TABLE IF NOT EXISTS audit_log (

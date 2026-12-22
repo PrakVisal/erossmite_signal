@@ -2,6 +2,7 @@ import { ownerTelegramId } from "@/lib/db";
 import { guard, userTag } from "@/lib/guard";
 import { canChangeRole, canEditSelfOrManage, canManage, denyReason, DENIED_ADMIN } from "@/lib/permissions";
 import { fail, noStore } from "@/lib/secure";
+import { sendText } from "@/lib/telegram";
 import {
   addAudit, deleteUser, deleteUserSessions, emailTaken, getUserById, setUserActive, setUserEmail, setUserRole,
 } from "@/lib/store";
@@ -54,6 +55,10 @@ export async function PATCH(req: Request, ctx: Ctx) {
       user = (await setUserActive(id, body.active, ownerTg)) ?? user;
       if (!body.active) await deleteUserSessions(id); // logged out on every device, not just blocked
       await addAudit(g.uid, g.tag, body.active ? "user.activate" : "user.deactivate", tag);
+      if (body.active && found.signup) {
+        await sendText(Number(found.telegram_id),
+          `✅ Your access to ErosSmite Signals is approved.\n\nOpen the website and click "Log in with Telegram".`);
+      }
     }
     const role = body.role as Role | undefined;
     if (role && role !== found.role) {

@@ -53,7 +53,7 @@ export default function TelegramLogin() {
         if (st === "rejected" || st === "used" || st === "expired") {
           setPending(null);
           setError(st === "rejected"
-            ? "Login was cancelled, or this Telegram account is not allowed. The bot told you your Telegram ID: send it to the admin."
+            ? "Login was cancelled, or this account is not active yet. New here? Send the bot the email of your broker account and wait for an admin to approve it."
             : "The login request expired. Click the button to try again.");
           return;
         }

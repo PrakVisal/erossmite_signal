@@ -355,7 +355,7 @@ export async function getCandles(tf: string, symbol = SYMBOL): Promise<{ candles
 // ------------------------------------------------------------------- users
 // bigint ids are sent as text: JS numbers cannot hold every bigint.
 const USER_COLS = `id::text AS id, telegram_id::text AS telegram_id, username, first_name, email, role, active,
-  created_at, last_login`;
+  signup, created_at, last_login`;
 
 
 export async function getUserByTelegramId(telegramId: string): Promise<AppUser | null> {
@@ -411,6 +411,28 @@ export async function addViewer(telegramId: string, email: string | null): Promi
   return rows[0] ?? null;
 }
 
+/**
+ * Sign-up in the login bot: a new viewer, deactivated until an admin activates them. Someone still waiting may send
+ * another email (a typo). "taken" = the email belongs to someone else, "exists" = this Telegram account is already a user.
+ */
+export async function registerViewer(
+  telegramId: string, email: string, username: string | null, firstName: string | null,
+): Promise<{ user: AppUser | null; result: "added" | "changed" | "taken" | "exists" }> {
+  if (await emailTaken(email, (await getUserByTelegramId(telegramId))?.id)) return { user: null, result: "taken" };
+  const added = await q<AppUser>(
+    `INSERT INTO users (telegram_id, email, username, first_name, role, active, signup)
+     VALUES ($1::bigint, $2, $3, $4, 'viewer', false, true) ON CONFLICT DO NOTHING RETURNING ${USER_COLS}`,
+    [telegramId, email, username, firstName],
+  );
+  if (added.length) return { user: added[0], result: "added" };
+  const changed = await q<AppUser>(
+    `UPDATE users SET email = $2 WHERE telegram_id = $1::bigint AND signup AND NOT active RETURNING ${USER_COLS}`,
+    [telegramId, email],
+  ).catch(() => []); // the same email was registered a moment ago by someone else
+  if (changed.length) return { user: changed[0], result: "changed" };
+  return { user: null, result: (await getUserByTelegramId(telegramId)) ? "exists" : "taken" };
+}
+
 /** Sets (or clears) the email of any user, the admin included. Null when the user does not exist. */
 export async function setUserEmail(id: string, email: string | null): Promise<AppUser | null> {
   const rows = await q<AppUser>(`UPDATE users SET email = $2 WHERE id = $1::bigint RETURNING ${USER_COLS}`, [id, email]);
@@ -421,7 +443,7 @@ export async function setUserEmail(id: string, email: string | null): Promise<Ap
 
 export async function setUserActive(id: string, active: boolean, ownerTg: string | null): Promise<AppUser | null> {
   const rows = await q<AppUser>(
-    `UPDATE users SET active = $2 WHERE id = $1::bigint AND ($3::bigint IS NULL OR telegram_id <> $3::bigint)
+    `UPDATE users SET active = $2, signup = signup AND NOT $2 WHERE id = $1::bigint AND ($3::bigint IS NULL OR telegram_id <> $3::bigint)
      RETURNING ${USER_COLS}`,
     [id, active, ownerTg],
   );

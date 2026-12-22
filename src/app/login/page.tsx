@@ -18,7 +18,7 @@ export default async function LoginPage() {
         <TelegramLogin />
         <MemberCount count={members} className="login-members" suffix="already inside" />
         <p className="muted small">
-          Access is by invitation. Don’t know your Telegram ID? Press Start in the login bot and it replies with it.
+          New here? Press Log in with Telegram and send the bot the email of your broker account. An admin activates your access.
         </p>
         <CommunityButtons />
       </div>

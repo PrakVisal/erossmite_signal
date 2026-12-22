@@ -8,7 +8,7 @@ import { goLogin } from "@/lib/session-client";
 
 type Msg = { kind: "ok" | "err"; text: string } | null;
 type RoleF = "all" | "admin" | "viewer";
-type StatusF = "all" | "active" | "inactive";
+type StatusF = "all" | "active" | "inactive" | "signup";
 type DevicesF = "all" | "online" | "none";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/; // quick check; the server validates properly
@@ -97,6 +97,7 @@ export default function UsersPage() {
       if (roleF !== "all" && u.role !== roleF) return false;
       if (statusF === "active" && !u.active) return false;
       if (statusF === "inactive" && u.active) return false;
+      if (statusF === "signup" && !(u.signup && !u.active)) return false;
       if (devicesF === "online" && u.sessions === 0) return false;
       if (devicesF === "none" && u.sessions > 0) return false;
       if (!needle) return true;
@@ -146,7 +147,7 @@ export default function UsersPage() {
 
   const setActive = (u: AppUser, active: boolean) =>
     run(u.id, () => call(`/api/admin/users/${u.id}`, { method: "PATCH", body: JSON.stringify({ active }) }),
-      `${nameOf(u)} ${active ? "reactivated" : "deactivated and logged out on every device"}.`);
+      `${nameOf(u)} ${active ? (u.signup ? "approved. The bot has told them." : "reactivated") : "deactivated and logged out on every device"}.`);
 
   const setRole = (u: AppUser, role: "admin" | "viewer") => {
     const text = role === "admin"
@@ -170,7 +171,8 @@ export default function UsersPage() {
       <div className="toolbar">
         <div>
           <h1 className="h1">Users</h1>
-          <p className="muted small">Who can sign in with Telegram. Viewers can see signals, history and the chart; only the admin can change settings.</p>
+          <p className="muted small">Who can sign in with Telegram. Viewers can see signals, history and the chart; only the admin can change settings.
+            New people register in the login bot with their broker email and wait here until you approve them.</p>
         </div>
       </div>
 
@@ -223,6 +225,7 @@ export default function UsersPage() {
             <option value="all">Any status</option>
             <option value="active">Active</option>
             <option value="inactive">Deactivated</option>
+            <option value="signup">Waiting for approval</option>
           </select>
           <select className="select" value={devicesF} onChange={(e) => setDevicesF(e.target.value as DevicesF)} aria-label="Devices filter">
             <option value="all">Any devices</option>
@@ -257,7 +260,7 @@ export default function UsersPage() {
                       </span>
                       {me?.uid === u.id && <span className="muted small"> (you)</span>}
                     </td>
-                    <td>{u.active ? "Active" : "Deactivated"}</td>
+                    <td>{u.active ? "Active" : u.signup ? <span className="act accent">Waiting for approval</span> : "Deactivated"}</td>
                     <td className="muted">{when(u.last_login)}</td>
                     <td>
                       <button className={`btn ghost sm ${open === u.id ? "on" : ""}`} aria-expanded={open === u.id}
@@ -277,7 +280,7 @@ export default function UsersPage() {
                           {canManage(me, u) && (
                             <>
                               <button className="btn ghost sm" disabled={busy !== null} onClick={() => setActive(u, !u.active)}>
-                                {u.active ? "Deactivate" : "Reactivate"}
+                                {u.active ? "Deactivate" : u.signup ? "Approve" : "Reactivate"}
                               </button>
                               <button className="btn ghost sm danger" disabled={busy !== null} onClick={() => remove(u)}>Delete</button>
                             </>

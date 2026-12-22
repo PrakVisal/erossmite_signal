@@ -1,7 +1,10 @@
 import { fail, safeEqual } from "@/lib/secure";
 import {
-  claimLoginRequest, decideLoginRequest, getUserByTelegramId, rejectLoginToken, touchLogin,
+  addAudit, claimLoginRequest, decideLoginRequest, getUserByTelegramId, registerViewer, rejectLoginToken, touchLogin,
 } from "@/lib/store";
+import { userTag } from "@/lib/guard";
+import { cleanEmail } from "@/lib/validate";
+import type { AppUser } from "@/lib/types";
 import { sendText, sha256, tgCall } from "@/lib/telegram";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +23,8 @@ const ok = () => Response.json({ ok: true });
 
 /**
  * Telegram -> login bot updates (public path; authenticated by the secret_token set with setWebhook).
- * Handles "/start <token>" (deep-link login) and the Confirm / Cancel buttons. Never logs the update.
+ * Handles "/start <token>" (deep-link login), the Confirm / Cancel buttons, and sign-up: someone new sends the email
+ * of their broker account and is saved as a deactivated viewer until an admin activates them. Never logs the update.
  */
 export async function POST(req: Request) {
   const expected = process.env.TELEGRAM_WEBHOOK_SECRET;
@@ -54,20 +58,27 @@ async function onMessage(msg: Obj): Promise<void> {
   const from = obj(msg.from);
   const uid = tgId(from?.id);
   if (!chat || chat.type !== "private" || !uid || from?.is_bot === true) return;
-  const m = typeof msg.text === "string" ? START_RE.exec(msg.text) : null;
+  const text = typeof msg.text === "string" ? msg.text.trim().slice(0, 300) : "";
+  const m = START_RE.exec(text);
+  const user = await getUserByTelegramId(String(uid));
 
   if (!m || !m[1]) {
-    await sendText(uid,
-      `Your Telegram ID is ${uid}.\n\nTo sign in, open the ErosSmite Signals website and click "Log in with Telegram". ` +
-      `New here? Send this ID to the admin to get access.`);
+    if (!user || (user.signup && !user.active)) {
+      // a message that is not /start: the email for the sign-up (a new one, or a fix while still waiting)
+      if (!m) return signUp(uid, text, from, user);
+      await sendText(uid, user ? WAITING : ASK_EMAIL(uid));
+      return;
+    }
+    await sendText(uid, user.active
+      ? `Your Telegram ID is ${uid}.\n\nTo sign in, open the ErosSmite Signals website and click "Log in with Telegram".`
+      : NOT_ACTIVE);
     return;
   }
 
   const tokenHash = sha256(m[1]);
-  const user = await getUserByTelegramId(String(uid));
   if (!user || !user.active) {
     await rejectLoginToken(tokenHash);
-    await sendText(uid, `This Telegram account is not allowed.\n\nYour Telegram ID is ${uid}. Send it to the admin to get access.`);
+    await sendText(uid, !user ? ASK_EMAIL(uid) : user.signup ? WAITING : NOT_ACTIVE);
     return;
   }
 
@@ -80,6 +91,36 @@ async function onMessage(msg: Obj): Promise<void> {
     `Log in to ErosSmite Signals on the web?\n\nCode: ${req.code}\nIt must match the code shown on the website.\n\n` +
     `Only confirm if you just clicked "Log in with Telegram" yourself.`,
     [{ text: "✅ Confirm", data: `ok:${req.id}` }, { text: "✖ Cancel", data: `no:${req.id}` }]);
+}
+
+const ASK_EMAIL = (uid: number) =>
+  `Welcome to ErosSmite Signals.\n\nTo register, send the email address you used to open your broker account ` +
+  `(only the email, as one message). An admin checks it and activates your access.\n\nYour Telegram ID is ${uid}.`;
+const WAITING = `Your registration is waiting for an admin to activate it. You will get a message here when it is done.\n\n` +
+  `Sent the wrong email? Send the right one now.`;
+const NOT_ACTIVE = "This Telegram account is not active. Please contact the admin.";
+
+async function signUp(uid: number, text: string, from: Obj | null, user: AppUser | null): Promise<void> {
+  const email = cleanEmail(text);
+  if (!email) {
+    await sendText(uid, user ? WAITING
+      : `That does not look like an email address. Send only the email you used with your broker, e.g. name@example.com.`);
+    return;
+  }
+  const r = await registerViewer(String(uid), email, str(from?.username, 64), str(from?.first_name, 64));
+  if (r.result === "taken") {
+    await sendText(uid, "This email can't be used for a new registration. If it is yours, please contact the admin.");
+    return;
+  }
+  if (r.result === "exists" || !r.user) {
+    await sendText(uid, NOT_ACTIVE);
+    return;
+  }
+  await addAudit(r.user.id, userTag(r.user), r.result === "added" ? "user.register" : "user.email", null,
+    r.result === "added" ? `broker email ${email}` : `changed to ${email} before approval`);
+  await sendText(uid,
+    `Thanks! Your registration is saved with ${email}.\n\nAn admin will check it with the broker and activate your access. ` +
+    `You will get a message here when it is done.`);
 }
 
 async function onButton(cb: Obj): Promise<void> {

@@ -146,6 +146,7 @@ export interface AppUser {
   email: string | null;
   role: Role;
   active: boolean;
+  signup: boolean; // signed up in the bot and not activated yet
   created_at: string;
   last_login: string | null;
 }

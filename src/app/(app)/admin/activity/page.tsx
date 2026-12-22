@@ -7,6 +7,7 @@ import { goLogin } from "@/lib/session-client";
 const ACTIONS: Record<string, { label: string; cls: string }> = {
   "login": { label: "Logged in", cls: "" },
   "user.add": { label: "Added user", cls: "ok" },
+  "user.register": { label: "Signed up in the bot", cls: "accent" },
   "user.delete": { label: "Deleted user", cls: "bad" },
   "user.activate": { label: "Reactivated", cls: "ok" },
   "user.deactivate": { label: "Deactivated", cls: "bad" },
