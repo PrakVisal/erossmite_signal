@@ -1,8 +1,11 @@
+import { CONTEXT_STALE_SEC } from "./context";
 import { q } from "./db";
 import { MANUAL, type ManualInput } from "./manual";
 import type { NewsEvent } from "./news";
 import { DEFAULTS, sanitize, type Settings } from "./settings";
 import type {
+  ContextItem,
+  MarketContextData,
   AdminUserRow, AppUser, AuditEntry, Candle, DeviceSession, ChartZones, Heartbeat, LiveTick, ManualRow, Mode, PendingLimit, QueuedManual, Role, Signal,
   SignalStatus, Stats, ZoneType,
 } from "./types";
@@ -310,6 +313,44 @@ export async function getZones(): Promise<ChartZones | null> {
     `SELECT value FROM kv WHERE key = 'zones' AND updated_at > now() - interval '15 minutes'`,
   );
   return rows.length ? rows[0].value : null;
+}
+
+// --------------------------------------------------------- market context
+/** Prices + states every sync; the lines only when the bot sends them (a new M15 candle), merged per label and
+ *  limited to the current cards, so a renamed symbol's old line does not stay. Display only. */
+export async function saveContext(items: ContextItem[], lines: Record<string, number[]> | null): Promise<void> {
+  await Promise.all([
+    q(
+      `INSERT INTO kv (key, value, updated_at) VALUES ('context', $1::jsonb, now())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+      [JSON.stringify(items)],
+    ),
+    lines
+      ? q(
+          `INSERT INTO kv (key, value, updated_at) VALUES ('context_lines', $1::jsonb, now())
+           ON CONFLICT (key) DO UPDATE SET updated_at = now(), value = (
+             SELECT COALESCE(jsonb_object_agg(e.key, e.value), '{}'::jsonb)
+             FROM jsonb_each(kv.value || EXCLUDED.value) e WHERE e.key = ANY($2::text[]))`,
+          [JSON.stringify(lines), items.map((i) => i.label)],
+        )
+      : null,
+  ]);
+}
+
+/** Null when the bot has not sent context for CONTEXT_STALE_SEC (offline, or an older bot). Lines older than 2 days are left out. */
+export async function getContext(): Promise<MarketContextData | null> {
+  const rows = await q<{ key: string; value: unknown; age: number }>(
+    `SELECT key, value, EXTRACT(EPOCH FROM (now() - updated_at))::float8 AS age
+     FROM kv WHERE key IN ('context', 'context_lines')`,
+  );
+  const items = rows.find((r) => r.key === "context");
+  if (!items || items.age > CONTEXT_STALE_SEC) return null;
+  const lines = rows.find((r) => r.key === "context_lines");
+  return {
+    items: items.value as ContextItem[],
+    lines: lines && lines.age < 2 * 86400 ? (lines.value as Record<string, number[]>) : {},
+    age_sec: items.age,
+  };
 }
 
 // --------------------------------------------------------------- USD news

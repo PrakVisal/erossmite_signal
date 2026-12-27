@@ -1,5 +1,6 @@
 import { botAuth, fail, noStore } from "@/lib/secure";
-import { getSettings, listOpenSignals, listPendingLimits, saveCandles, saveHeartbeat, saveLive, saveZones } from "@/lib/store";
+import { contextInput } from "@/lib/context";
+import { getSettings, listOpenSignals, listPendingLimits, saveCandles, saveContext, saveHeartbeat, saveLive, saveZones } from "@/lib/store";
 import { candlesByTf, chartZones, liveInput } from "@/lib/validate";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +10,8 @@ const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : nul
 /**
  * The bot's ONE call per cycle (~30 s in session, 600 s outside): heartbeat, and optionally the live price with the
  * newest candles (`live`), chart history of timeframes with a newly closed candle (`candles`) and the OB / FVG zones
- * (`zones`, display only). Answers with settings, open signals to track and pending limits to watch. Older bots send only the heartbeat part.
+ * (`zones`, display only) and the market context cards (`context`: prices every call, the 24 h lines only after a new
+ * M15 candle; display only). Answers with settings, open signals to track and pending limits to watch. Older bots send only the heartbeat part.
  */
 export async function POST(req: Request) {
   const denied = botAuth(req);
@@ -24,6 +26,8 @@ export async function POST(req: Request) {
   if (b.candles !== undefined && !candles) return fail("bad candles");
   const zones = b.zones === undefined ? null : chartZones(b.zones);
   if (b.zones !== undefined && !zones) return fail("bad zones");
+  const context = b.context === undefined ? null : contextInput(b.context);
+  if (typeof context === "string") return fail(context);
 
   try {
     await Promise.all([
@@ -37,6 +41,7 @@ export async function POST(req: Request) {
       live ? saveLive(live.bid, live.ask, live.time, live.bars) : null,
       ...Object.entries(candles ?? {}).map(([tf, c]) => saveCandles(tf, c)),
       zones ? saveZones(zones) : null,
+      context ? saveContext(context.items, context.lines) : null,
     ]);
     const [settings, open, pending_signals] = await Promise.all([getSettings(), listOpenSignals(), listPendingLimits()]);
     const open_signals = open.map((s) => ({

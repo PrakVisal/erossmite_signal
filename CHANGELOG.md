@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-27
+- "Market context" panel below the gold chart: EURUSD, silver and the S&P 500 from the bot's broker feed, each with the price, the change since yesterday's close (+ / − and green / red) and a 24-hour line. "Market closed" at weekends; a card with broken prices is hidden. Tap a card for a larger TradingView chart (one at a time, removed when closed). Below it: the US Dollar Index, the US 10-year yield (daily) and oil from TradingView, loaded only when the panel scrolls into view, and a closed "Today's events" calendar (USD, high impact) that loads only when opened. Fixed note: market context, not a trading signal. The data rides on the existing bot sync and dashboard snapshot (no new calls). Update the website first; an older bot simply sends no cards.
+
 ## 2026-12-23
 - Sign-up in the login bot: someone new is asked for the email they used to open their broker account. It is saved as a new viewer, deactivated, and shown on the Users page as "Waiting for approval" (with its own filter). An admin checks the email with the broker and presses Approve; the bot then tells the person. While waiting, they can send a corrected email. Users who already have access are not affected.
 

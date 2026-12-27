@@ -101,6 +101,7 @@ export interface LiveTick {
   bars: Record<string, Candle[]>;
   ts: number; // server time of the update, epoch ms
   symbol?: string; // only in the bot's stream
+  context?: ContextItem[]; // only in the bot's stream, at most every 15 s (prices, no lines)
   age_sec: number;
 }
 
@@ -182,4 +183,24 @@ export interface Snapshot {
   live: LiveTick | null;
   zones: ChartZones | null;
   stats: Stats;
+  context: MarketContextData | null; // null = bot offline / older bot
 }
+
+// ------------------------------------------------ market context (lib/context.ts)
+export type ContextState = "live" | "closed" | "bad";
+
+export interface ContextItem {
+  label: string; // e.g. "Silver"
+  tv: string | null; // TradingView symbol for the tap-to-open chart, e.g. "OANDA:XAGUSD"
+  bid: number | null;
+  prev: number | null; // previous daily close
+  digits: number;
+  state: ContextState; // bad = hidden (wide spread / broken prices), closed = "Market closed"
+}
+
+export interface MarketContextData {
+  items: ContextItem[];
+  lines: Record<string, number[]>; // label -> last 24 h of M15 closes
+  age_sec: number;
+}
+

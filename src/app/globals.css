@@ -281,6 +281,48 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .empty b { color: var(--text); display: block; margin-bottom: 6px; }
 .empty p { max-width: 340px; margin: 0 auto; }
 
+/* ---------- market context ---------- */
+.ctx-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.ctx-card { display: grid; gap: 4px; padding: 14px; text-align: left; font: inherit; color: var(--text); background: var(--glass); border: 1px solid var(--glass-border); border-radius: 12px; min-width: 0; }
+button.ctx-card { cursor: pointer; transition: background .15s, border-color .15s; }
+button.ctx-card:hover { background: var(--glass-hover); border-color: var(--outline); }
+button.ctx-card:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 2px; }
+.ctx-label { font-size: 13px; color: var(--muted); font-weight: 600; }
+.ctx-price { font-size: 19px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctx-pct { font-size: 12.5px; color: var(--muted); }
+.ctx-pct small { color: var(--axis); font-size: 11.5px; }
+.ctx-pct.pos { color: var(--buy); }
+.ctx-pct.neg { color: var(--sell-text); }
+.ctx-spark { display: block; width: 100%; height: 28px; margin-top: 4px; }
+.ctx-spark polyline { fill: none; stroke: var(--muted); stroke-width: 1.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.ctx-card.pos .ctx-spark polyline { stroke: var(--buy); }
+.ctx-card.neg .ctx-spark polyline { stroke: var(--sell); }
+.ctx-card.closed .ctx-price, .ctx-card.closed .ctx-pct { color: var(--axis); }
+.ctx-card.closed .ctx-spark polyline { stroke: var(--axis); }
+.ctx-closed { font-size: 11.5px; font-weight: 700; color: var(--warn-text); }
+.ctx-tape { height: 200px; max-width: 640px; margin-top: 14px; } /* space kept, so nothing jumps when it loads */
+/* the page is color-scheme: dark; without this Chrome paints TradingView's iframes on an opaque white backdrop */
+.ctx iframe { color-scheme: normal; }
+.ctx-events { margin-top: 12px; border-top: 1px solid var(--divider); padding-top: 12px; }
+.ctx-events summary { cursor: pointer; font-weight: 600; }
+.ctx-calendar:not(:empty) { margin-top: 10px; height: 420px; }
+.ctx-note { margin-top: 12px; }
+.ctx-dialog { width: min(960px, 94vw); height: min(620px, 86vh); padding: 14px; color: var(--text); background: var(--solid); border: 1px solid var(--glass-border); border-radius: var(--r-card); }
+.ctx-dialog::backdrop { background: rgba(5, 7, 12, .72); }
+.ctx-dialog[open] { display: flex; flex-direction: column; gap: 10px; }
+.ctx-dialog-head { display: flex; justify-content: space-between; align-items: center; }
+.ctx-chart { flex: 1; min-height: 0; }
+.ctx-chart .tradingview-widget-container, .ctx-chart .tradingview-widget-container__widget { height: 100%; }
+@media (max-width: 640px) {
+  .ctx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .ctx-card { padding: 12px; }
+  .ctx-price { font-size: 17px; }
+  .ctx-dialog { width: 100vw; max-width: 100vw; height: 82vh; margin: auto 0 0; border-radius: var(--r-card) var(--r-card) 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  button.ctx-card { transition: none; }
+}
+
 /* ---------- USD news ---------- */
 .news-list { list-style: none; margin: 0; padding: 0; }
 .news-list li { display: grid; grid-template-columns: 58px 18px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px; border-top: 1px solid var(--divider); }

@@ -5,6 +5,7 @@ import BotPill from "@/components/BotStatus";
 import { CommunityCard } from "@/components/Community";
 import { KillzoneCards, KillzoneNext, KillzonePill, useKillzones } from "@/components/Killzones";
 import NewsCard from "@/components/NewsCard";
+import MarketContext from "@/components/MarketContext";
 import Pager from "@/components/Pager";
 import SignalCard, { MODE_LABEL, sideLabel } from "@/components/SignalCard";
 import SignalChart from "@/components/SignalChart";
@@ -378,6 +379,8 @@ export default function Dashboard() {
           </div>
         )}
       </section>
+
+      <MarketContext data={snap.data?.context ?? null} stream={streamFresh ? stream.tick.context : undefined} />
 
       <NewsCard />
 
