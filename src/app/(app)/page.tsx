@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import BotPill from "@/components/BotStatus";
 import { CommunityCard } from "@/components/Community";
 import { KillzoneCards, KillzoneNext, KillzonePill, useKillzones } from "@/components/Killzones";
@@ -11,10 +11,13 @@ import SignalCard, { MODE_LABEL, sideLabel } from "@/components/SignalCard";
 import SignalChart from "@/components/SignalChart";
 import StatsBar from "@/components/StatsBar";
 import Toggle from "@/components/Toggle";
+import { useRole } from "@/components/RoleProvider";
 import { useFullscreen } from "@/hooks/useFullscreen";
 import { useLiveStream } from "@/hooks/useLiveStream";
 import { usePoll } from "@/hooks/usePoll";
 import { ageLabel, fmtPrice } from "@/lib/format";
+import { buildSmc, edge, fillIdea, pickZones, type FillIdea } from "@/lib/smc";
+import type { Layer, OverlayData } from "@/lib/smc-overlay";
 import type { Candle, LiveQuote, Mode, Signal, Snapshot } from "@/lib/types";
 
 type Filter = "all" | Mode;
@@ -24,6 +27,15 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "scalping", label: "Scalping" },
 ];
 const CHART_TFS = ["M1", "M5", "M15", "H1"];
+const LAYERS: { id: Layer; label: string }[] = [
+  { id: "ob", label: "Order Block" },
+  { id: "fvg", label: "FVG" },
+  { id: "bos", label: "BOS" },
+  { id: "choch", label: "CHOCH / MSS" },
+  { id: "sweep", label: "Liquidity Sweep" },
+  { id: "pd", label: "Premium / Discount" },
+];
+const ALL_LAYERS: Record<Layer, boolean> = { ob: true, fvg: true, bos: true, choch: true, sweep: true, pd: true };
 const PAGE_SIZE = 8; // signal cards per page: two rows of four on a desktop
 const NONE = "__none__"; // selection closed by the user
 const LIVE_STALE_SEC = 90; // the bot sends the live price every ~30 s; older than this = it stopped
@@ -43,6 +55,18 @@ function mergeBars(list: Candle[], bars: Candle[]): Candle[] {
         }
   }
   return out.length > 600 ? out.slice(-600) : out;
+}
+
+function ideaText(idea: FillIdea | null, tf: string): string {
+  if (!idea) return "No order now: no unused zone in the direction of the structure on the right side of 50%.";
+  const { zone: z, dir, state } = idea;
+  const buy = dir === 1;
+  const box = `${buy ? "bullish" : "bearish"} ${z.label} ${fmtPrice(z.lo)} to ${fmtPrice(z.hi)}`;
+  const close = `an ${tf} candle closes ${buy ? "above" : "below"} ${fmtPrice(edge(z))}`;
+  const end = `Idea is void ${buy ? "below" : "above"} ${fmtPrice(buy ? z.lo : z.hi)}.`;
+  if (state === "confirmed") return `${buy ? "BUY" : "SELL"} condition met: the last ${tf} candle closed back out of the ${box}. ${end}`;
+  if (state === "inside") return `Price is testing the ${box}. ${buy ? "BUY" : "SELL"} only after ${close}. ${end}`;
+  return `Wait for price to return to the ${box}, then ${buy ? "BUY" : "SELL"} only after ${close}. ${end}`;
 }
 
 function beep() {
@@ -73,6 +97,8 @@ export default function Dashboard() {
   const [tfPick, setTfPick] = useState<string | null>(null);
   const [sound, setSound] = useState(false);
   const [showZones, setShowZones] = useState(true);
+  const [layers, setLayers] = useState(ALL_LAYERS);
+  const isAdmin = useRole() === "admin";
   const [page, setPage] = useState(1);
   const [fresh, setFresh] = useState(0); // signals that arrived while an older page is open
   const [picked, setPicked] = useState<Signal | null>(null); // the picked signal, kept when its page is left
@@ -93,6 +119,8 @@ export default function Dashboard() {
     try {
       setSound(localStorage.getItem("xs_sound") === "1");
       setShowZones(localStorage.getItem("xs_zones") !== "0");
+      const off = (localStorage.getItem("xs_layers_off") ?? "").split(",");
+      setLayers((all) => Object.fromEntries(Object.keys(all).map((k) => [k, !off.includes(k)])) as Record<Layer, boolean>);
     } catch {
       /* storage unavailable */
     }
@@ -102,6 +130,16 @@ export default function Dashboard() {
     setShowZones(next);
     try {
       localStorage.setItem("xs_zones", next ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function toggleLayer(id: Layer) {
+    const next = { ...layers, [id]: !layers[id] };
+    setLayers(next);
+    try {
+      localStorage.setItem("xs_layers_off", LAYERS.filter((l) => !next[l.id]).map((l) => l.id).join(","));
     } catch {
       /* ignore */
     }
@@ -164,10 +202,20 @@ export default function Dashboard() {
     setChartCandles(mergeBars(prev, recent));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the candle values
   }, [recentKey, tf]);
-  // active OB / FVG zones of the mode in view (selected signal, else the mode tab, else swing)
-  const zoneMode: Mode = selected?.mode ?? (filter === "all" ? "swing" : filter);
-  const zones = snap.data?.zones ?? null;
-  const chartZones = showZones ? zones?.[zoneMode] ?? [] : [];
+  // Smart-money map of the open timeframe, from its own closed candles (the last one is still forming).
+  // Rebuilt when a candle closes; the forming candle only hides zones it has already used.
+  const closedKey = chartCandles.length < 2 ? "" : `${tf}|${chartCandles.length}|${chartCandles[chartCandles.length - 2].join()}`;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the newest closed candle
+  const smcMap = useMemo(() => (closedKey ? buildSmc(chartCandles.slice(0, -1)) : null), [closedKey]);
+  const forming = chartCandles.length ? chartCandles[chartCandles.length - 1] : null;
+  const smc = useMemo<OverlayData | null>(() => {
+    if (!showZones || !smcMap || !forming) return null;
+    const kinds = [...(layers.ob ? ["OB" as const] : []), ...(layers.fvg ? ["FVG" as const] : [])];
+    return { map: smcMap, layers, zones: pickZones(smcMap, kinds, forming[4], forming[3], forming[2]) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- forming is a new array on every merge
+  }, [smcMap, layers, showZones, forming?.join()]);
+  const idea = isAdmin && showZones && smcMap && forming ? fillIdea(smcMap, forming[4], forming[3], forming[2]) : null;
+  const structure = smcMap?.breaks[smcMap.breaks.length - 1] ?? null;
 
   // sound alert when a new signal shows up
   // (a new signal = the total grew; this also works while an older page is open)
@@ -313,24 +361,49 @@ export default function Dashboard() {
           signal={selected}
           tf={tf}
           live={quote}
-          zones={chartZones}
+          smc={smc}
+          idea={idea}
         />
 
         {/* chart overlays: kept apart from the timeframe control on purpose */}
         <div className="chart-legend">
           <label className="legend-switch">
-            <Toggle on={showZones} onChange={toggleZones} label="Show Order Block / FVG zones" />
-            <span>OB / FVG zones</span>
+            <Toggle on={showZones} onChange={toggleZones} label="Show smart-money levels on the chart" />
+            <span>Smart-money levels</span>
           </label>
           {showZones && (
+            <div className="chips" role="group" aria-label="Levels on the chart">
+              {LAYERS.map((l) => (
+                <button key={l.id} type="button" className={`chip${layers[l.id] ? " active" : ""}`}
+                  aria-pressed={layers[l.id]} onClick={() => toggleLayer(l.id)}>
+                  {layers[l.id] ? "✓ " : ""}{l.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {showZones && (
             <span className="muted small">
-              {zones
-                ? `${chartZones.length} active · ${MODE_LABEL[zoneMode]} rules`
-                : "waiting for the bot"}
+              {smcMap && forming
+                ? [
+                    `From ${tf} candles`,
+                    structure && `${structure.dir === 1 ? "bullish" : "bearish"} structure (${structure.choch ? "CHOCH" : "BOS"})`,
+                    smcMap.range && `price in ${forming[4] < smcMap.range.eq ? "discount" : "premium"}`,
+                  ].filter(Boolean).join(" · ")
+                : "Waiting for candles"}
               <i className="swatch bull" /> bullish <i className="swatch bear" /> bearish · display only
             </span>
           )}
         </div>
+
+        {isAdmin && showZones && smcMap && (
+          <div className="idea">
+            <b>Order idea · {tf}</b> <span className="badge">admins only</span>
+            <p>{ideaText(idea, tf)}</p>
+            <p className="muted small">
+              Not a signal. On past data this rule lost money after costs on M1 and M5, made nothing on M15, and had too few trades on H1 to tell.
+            </p>
+          </div>
+        )}
 
         {selected && (
           <div className="detail">

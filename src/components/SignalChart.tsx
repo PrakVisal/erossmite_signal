@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { IChartApi, IPriceLine, ISeriesApi, LineData, UTCTimestamp } from "lightweight-charts";
 import { ema } from "@/lib/indicators";
-import type { Candle, ChartZone, LiveQuote, Signal } from "@/lib/types";
+import { edge, type FillIdea } from "@/lib/smc";
+import { SmcOverlay, type OverlayData } from "@/lib/smc-overlay";
+import type { Candle, LiveQuote, Signal } from "@/lib/types";
 
 /** Chart colours come from the design tokens in globals.css (:root), so the palette lives in one place. */
 function readTheme() {
@@ -15,12 +17,10 @@ function readTheme() {
     emaFast: v("--ema-fast", "#FCD34D"), emaSlow: v("--ema-slow", "#8EA2FF"),
     zoneSelFill: v("--zone-sel-fill", "rgba(142,162,255,.16)"),
     bullFill: v("--zone-bull-fill", "rgba(74,222,128,.14)"), bearFill: v("--zone-bear-fill", "rgba(251,113,133,.14)"),
-    bullLine: v("--zone-bull-line", "rgba(74,222,128,.55)"), bearLine: v("--zone-bear-line", "rgba(251,113,133,.55)"),
     mono: v("--font-mono", "") ? `${v("--font-mono", "")}, ui-monospace, monospace` : "ui-monospace, monospace",
   };
 }
 type Theme = ReturnType<typeof readTheme>;
-const NO_ZONES: ChartZone[] = [];
 const TF_SEC: Record<string, number> = { M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400 };
 
 const toBar = (c: Candle) => ({ time: c[0] as UTCTimestamp, open: c[1], high: c[2], low: c[3], close: c[4] });
@@ -50,8 +50,8 @@ function fmtClock(sec: number): string {
 /** Candles + EMA lines + countdown to the next candle; the selected signal's Entry / SL / TP are drawn as price lines.
  *  `live` is pushed about once a second. */
 export default function SignalChart({
-  candles, signal, tf, live = null, zones = NO_ZONES,
-}: { candles: Candle[]; signal: Signal | null; tf: string; live?: LiveQuote | null; zones?: ChartZone[] }) {
+  candles, signal, tf, live = null, smc = null, idea = null,
+}: { candles: Candle[]; signal: Signal | null; tf: string; live?: LiveQuote | null; smc?: OverlayData | null; idea?: FillIdea | null }) {
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const candleSeries = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -59,7 +59,7 @@ export default function SignalChart({
   const emaB = useRef<ISeriesApi<"Line"> | null>(null);
   const zoneBand = useRef<ISeriesApi<"Baseline"> | null>(null); // OB / FVG zone of the selected signal
   const zoneLabel = useRef<IPriceLine | null>(null);
-  const liveZones = useRef<{ series: ISeriesApi<"Baseline">; zone: ChartZone }[]>([]); // active OB / FVG bands
+  const overlay = useRef<SmcOverlay | null>(null); // smart-money map
   const priceLines = useRef<IPriceLine[]>([]);
   const loadedTf = useRef("");
   const lastTime = useRef(0); // newest bar time currently in the series
@@ -90,6 +90,10 @@ export default function SignalChart({
         upColor: T.buy, downColor: T.sell, wickUpColor: T.buy, wickDownColor: T.sell,
         borderUpColor: T.buy, borderDownColor: T.sell,
       });
+      overlay.current = new SmcOverlay({
+        bull: T.buy, bear: T.sell, bullFill: T.bullFill, bearFill: T.bearFill, text: T.axis, bg: T.bg, font: T.mono,
+      });
+      candleSeries.current.attachPrimitive(overlay.current);
       // lightweight-charts line widths are whole pixels (1-4): 2 is the closest to the 1.6px in the design
       emaA.current = c.addLineSeries({ color: T.emaFast, lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
       emaB.current = c.addLineSeries({ color: T.emaSlow, lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
@@ -111,7 +115,7 @@ export default function SignalChart({
       candleSeries.current = null;
       zoneBand.current = null;
       zoneLabel.current = null;
-      liveZones.current = [];
+      overlay.current = null;
       loadedTf.current = "";
       setReady(false);
     };
@@ -173,44 +177,26 @@ export default function SignalChart({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, signal?.id, zLow, zHigh, tf, lastBar]);
 
-  // active OB / FVG zones (pushed by the bot ~every 30 s): one shaded band per zone, from the candle that made it.
-  // Series are rebuilt only when the zone list changes; their data follows new candles.
-  const zonesKey = JSON.stringify(zones);
+  // order blocks, gaps, structure, sweeps and premium / discount of the open timeframe: one canvas layer
   useEffect(() => {
-    const c = chart.current;
-    const T = theme.current;
-    if (!ready || !c || !T) return;
-    liveZones.current.forEach((z) => c.removeSeries(z.series));
-    liveZones.current = zones.map((zone) => {
-      const bull = zone[1] === 1;
-      const lineColor = bull ? T.bullLine : T.bearLine;
-      const fill = bull ? T.bullFill : T.bearFill;
-      const series = c.addBaselineSeries({
-        baseValue: { type: "price", price: zone[2] },
-        topLineColor: lineColor, topFillColor1: fill, topFillColor2: fill,
-        bottomLineColor: "transparent", bottomFillColor1: "transparent", bottomFillColor2: "transparent",
-        lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
-        autoscaleInfoProvider: () => null, // a far-away zone must not squash the candles
-      });
-      series.createPriceLine({
-        price: zone[3], color: lineColor, lineVisible: false, axisLabelVisible: true, title: zone[0],
-        axisLabelColor: bull ? T.buy : T.sell, axisLabelTextColor: T.bg,
-      });
-      return { series, zone };
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, zonesKey]);
+    if (ready) overlay.current?.set(smc);
+  }, [ready, smc]);
 
+  // order idea (admins only): one line at the edge of the zone
+  const ideaPrice = idea ? edge(idea.zone) : null;
+  const ideaDir = idea?.dir;
   useEffect(() => {
-    if (!ready || !data.length) return;
-    const tfSec = TF_SEC[tf] ?? 300;
-    for (const { series, zone } of liveZones.current) {
-      // born = close time of the M15 candle that made the zone; start at the chart candle containing it
-      const from = zone[4] - tfSec;
-      series.setData(data.filter((k) => k[0] >= from).map((k) => ({ time: k[0] as UTCTimestamp, value: zone[3] })));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, zonesKey, tf, lastBar, data.length]);
+    const s = candleSeries.current;
+    const T = theme.current;
+    if (!ready || !s || !T || ideaPrice === null) return;
+    const l = s.createPriceLine({
+      price: ideaPrice, color: T.accent, lineWidth: 1, lineStyle: 3, axisLabelVisible: true,
+      title: ideaDir === 1 ? "BUY IDEA" : "SELL IDEA", axisLabelColor: T.accent, axisLabelTextColor: T.bg,
+    });
+    return () => {
+      if (candleSeries.current === s) s.removePriceLine(l); // the chart may be gone already
+    };
+  }, [ready, ideaPrice, ideaDir]);
 
   // countdown clock (only while live)
   const isLive = live !== null;
@@ -275,7 +261,7 @@ export default function SignalChart({
     `XAUUSD ${tf} candlestick chart.`,
     last === null ? "No candles yet." : `Last close ${last.toFixed(2)}.`,
     signal ? `Selected ${signal.side}${signal.status === "pending" ? " limit signal, waiting for its entry" : " signal"}: entry ${signal.entry.toFixed(2)}, stop loss ${signal.sl.toFixed(2)}, take profit ${signal.tp.toFixed(2)}.` : "",
-    zones.length ? `${zones.length} Order Block / FVG zones shown.` : "",
+    smc?.zones.length ? `${smc.zones.length} Order Block / FVG zones shown.` : "",
   ].filter(Boolean).join(" ");
 
   return (

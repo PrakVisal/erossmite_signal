@@ -64,6 +64,8 @@ Data lives in Neon Postgres. A Python bot (`../backend`) pushes signals/candles 
 - USD news: `/api/news` reads the Forex Factory feed at most once an hour (`claimNewsLoad`), never from the browser. Display only.
 - Market context (`lib/context.ts`, `MarketContext.tsx`, spec `MARKET_CONTEXT.md`): broker prices ride on `/api/bot/sync` (`context`)
   and `/api/snapshot`; no own route or polling. TradingView only on scroll / tap / calendar open, never on first load. Display only.
+- Smart-money levels (`lib/smc.ts` rules, `lib/smc-overlay.ts` drawing): computed in the browser from the open timeframe's closed candles.
+  Display only, separate from the bot's M15 zone filter (`backend/smc_zones.py`). The order idea is for admins only (`useRole`): unproven.
 - Select only the columns needed and add `LIMIT` to list queries.
 - Keep heavy client libraries lazy-loaded (see `lightweight-charts` dynamic import in `SignalChart.tsx`).
 

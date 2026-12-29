@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-29
+- Cleaner Order Block / FVG zones on the chart, now found on the timeframe that is open (before, M15 zones were shown on every timeframe). Used zones disappear, overlapping ones become one box, and at most two are drawn on each side of the price. New checkboxes: Order Block, FVG, BOS, CHOCH / MSS, Liquidity Sweep, Premium / Discount. Display only: the bot's signals and its zone filter are unchanged.
+- Admins also see an "Order idea" under the chart: which zone to watch and what has to happen before an order. It is not a signal and has not been shown to be profitable; viewers do not see it.
+
 ## 2026-12-27
 - "Market context" panel below the gold chart: EURUSD, silver and the S&P 500 from the bot's broker feed, each with the price, the change since yesterday's close (+ / − and green / red) and a 24-hour line. "Market closed" at weekends; a card with broken prices is hidden. Tap a card for a larger TradingView chart (one at a time, removed when closed). Below it: the US Dollar Index, the US 10-year yield (daily) and oil from TradingView, loaded only when the panel scrolls into view, and a closed "Today's events" calendar (USD, high impact) that loads only when opened. Fixed note: market context, not a trading signal. The data rides on the existing bot sync and dashboard snapshot (no new calls). Update the website first; an older bot simply sends no cards.
 
